@@ -1,11 +1,9 @@
 import crypto from "crypto";
+import jwt, { type JwtPayload } from "jsonwebtoken";
+import jwksClient from "jwks-rsa";
 import * as client from "openid-client";
 
-import {
-  consumeOAuthState,
-  type OAuthProvider,
-  saveOAuthState,
-} from "./redisService.js";
+import { consumeOAuthState, saveOAuthState } from "./redisService.js";
 
 export type OAuthUserClaims = {
   sub: string;
@@ -14,16 +12,22 @@ export type OAuthUserClaims = {
   name?: string;
 };
 
-const PROVIDER_ENDPOINTS: Record<OAuthProvider, string> = {
-  google: "https://accounts.google.com",
-  microsoft: "https://login.microsoftonline.com/common/v2.0",
-};
+const GOOGLE_ISSUER_URL = "https://accounts.google.com";
+const MICROSOFT_JWKS_URI =
+  "https://login.microsoftonline.com/common/discovery/v2.0/keys";
+const MICROSOFT_ISSUER_PATTERN =
+  /^https:\/\/login\.microsoftonline\.com\/[0-9a-f-]+\/v2\.0$/i;
 
 const CONFIG_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
-const configCache = new Map<
-  OAuthProvider,
-  { config: client.Configuration; expiresAt: number }
->();
+let googleConfigCache:
+  | { config: client.Configuration; expiresAt: number }
+  | undefined;
+
+const microsoftJwksClient = jwksClient({
+  jwksUri: MICROSOFT_JWKS_URI,
+  cache: true,
+  rateLimit: true,
+});
 
 export const getAllowedBackofficeOrigins = (): string[] => {
   const origins =
@@ -65,59 +69,35 @@ export const validateRedirectUri = (redirectUri: string): string => {
   return `${parsed.origin}${parsed.pathname}`;
 };
 
-const getProviderConfig = async (
-  provider: OAuthProvider,
-): Promise<client.Configuration> => {
-  const cached = configCache.get(provider);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.config;
+const getGoogleConfig = async (): Promise<client.Configuration> => {
+  if (googleConfigCache && googleConfigCache.expiresAt > Date.now()) {
+    return googleConfigCache.config;
   }
 
-  let config: client.Configuration;
-
-  if (provider === "google") {
-    const clientId = process.env.GOOGLE_CLIENT_ID;
-    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-    if (!clientId || !clientSecret) {
-      throw new Error(
-        "Missing GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET environment variable",
-      );
-    }
-    config = await client.discovery(
-      new URL(PROVIDER_ENDPOINTS.google),
-      clientId,
-      clientSecret,
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    throw new Error(
+      "Missing GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET environment variable",
     );
-  } else {
-    const clientId = process.env.MS_CLIENT_ID;
-    const clientSecret = process.env.MS_CLIENT_SECRET;
-    if (!clientId) {
-      throw new Error("Missing MS_CLIENT_ID environment variable");
-    }
-    config = clientSecret
-      ? await client.discovery(
-          new URL(PROVIDER_ENDPOINTS.microsoft),
-          clientId,
-          clientSecret,
-        )
-      : await client.discovery(
-          new URL(PROVIDER_ENDPOINTS.microsoft),
-          clientId,
-          undefined,
-          client.None(),
-        );
   }
 
-  configCache.set(provider, {
+  const config = await client.discovery(
+    new URL(GOOGLE_ISSUER_URL),
+    clientId,
+    clientSecret,
+  );
+
+  googleConfigCache = {
     config,
     expiresAt: Date.now() + CONFIG_CACHE_TTL_MS,
-  });
+  };
 
   return config;
 };
 
 export const resetProviderConfigCache = () => {
-  configCache.clear();
+  googleConfigCache = undefined;
 };
 
 const safeCompare = (a: string, b: string): boolean => {
@@ -129,12 +109,14 @@ const safeCompare = (a: string, b: string): boolean => {
   return crypto.timingSafeEqual(bufA, bufB);
 };
 
-export const createAuthorizationUrl = async (
-  provider: OAuthProvider,
+/**
+ * Génère une URL d'autorisation Google OIDC (PKCE S256 + state + nonce) côté BFF.
+ */
+export const createGoogleAuthorizationUrl = async (
   redirectUri: string,
 ): Promise<{ url: string; state: string }> => {
   const safeRedirectUri = validateRedirectUri(redirectUri);
-  const config = await getProviderConfig(provider);
+  const config = await getGoogleConfig();
 
   const codeVerifier = client.randomPKCECodeVerifier();
   const codeChallenge = await client.calculatePKCECodeChallenge(codeVerifier);
@@ -142,7 +124,7 @@ export const createAuthorizationUrl = async (
   const nonce = client.randomNonce();
 
   await saveOAuthState(state, {
-    provider,
+    provider: "google",
     codeVerifier,
     nonce,
     redirectUri: safeRedirectUri,
@@ -163,10 +145,13 @@ export const createAuthorizationUrl = async (
   };
 };
 
-export const exchangeAuthorizationCode = async (
+/**
+ * Échange le code d'autorisation Google côté serveur (avec GOOGLE_CLIENT_SECRET + PKCE).
+ */
+export const exchangeGoogleAuthorizationCode = async (
   callbackUrl: string,
   expectedCookieState: string | undefined,
-): Promise<{ provider: OAuthProvider; claims: OAuthUserClaims }> => {
+): Promise<OAuthUserClaims> => {
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(callbackUrl);
@@ -180,7 +165,7 @@ export const exchangeAuthorizationCode = async (
   }
 
   const storedState = await consumeOAuthState(urlState);
-  if (!storedState) {
+  if (!storedState || storedState.provider !== "google") {
     throw new Error("OAuth state expired or already consumed");
   }
 
@@ -190,7 +175,7 @@ export const exchangeAuthorizationCode = async (
     throw new Error("Callback redirect URI mismatch");
   }
 
-  const config = await getProviderConfig(storedState.provider);
+  const config = await getGoogleConfig();
   const tokenResponse = await client.authorizationCodeGrant(config, parsedUrl, {
     pkceCodeVerifier: storedState.codeVerifier,
     expectedState: urlState,
@@ -204,12 +189,66 @@ export const exchangeAuthorizationCode = async (
   }
 
   return {
-    provider: storedState.provider,
-    claims: {
-      sub: claims.sub,
-      oid: typeof claims.oid === "string" ? claims.oid : undefined,
-      email: typeof claims.email === "string" ? claims.email : undefined,
-      name: typeof claims.name === "string" ? claims.name : undefined,
-    },
+    sub: claims.sub,
+    email: typeof claims.email === "string" ? claims.email : undefined,
+    name: typeof claims.name === "string" ? claims.name : undefined,
+  };
+};
+
+/**
+ * Vérifie cryptographiquement un ID Token Microsoft obtenu par le client SPA via PKCE.
+ */
+export const verifyMicrosoftIdToken = async (
+  idToken: string,
+): Promise<OAuthUserClaims> => {
+  const clientId = process.env.MS_CLIENT_ID;
+  if (!clientId) {
+    throw new Error("Missing MS_CLIENT_ID environment variable");
+  }
+
+  const decoded = jwt.decode(idToken, { complete: true });
+  if (
+    !decoded ||
+    typeof decoded === "string" ||
+    !decoded.header.kid ||
+    typeof decoded.payload === "string"
+  ) {
+    throw new Error("Invalid Microsoft ID token");
+  }
+
+  const payload = decoded.payload as JwtPayload;
+  if (!payload.iss || !MICROSOFT_ISSUER_PATTERN.test(payload.iss)) {
+    throw new Error("Invalid Microsoft token issuer");
+  }
+
+  if (
+    typeof payload.tid === "string" &&
+    payload.iss.toLowerCase() !==
+      `https://login.microsoftonline.com/${payload.tid.toLowerCase()}/v2.0`
+  ) {
+    throw new Error("Microsoft token issuer/tenant mismatch");
+  }
+
+  const signingKey = await microsoftJwksClient.getSigningKey(decoded.header.kid);
+  const verified = jwt.verify(idToken, signingKey.getPublicKey(), {
+    algorithms: ["RS256"],
+    audience: clientId,
+    issuer: payload.iss,
+  }) as JwtPayload;
+
+  if (typeof verified.sub !== "string") {
+    throw new Error("Missing subject claim in Microsoft ID token");
+  }
+
+  return {
+    sub: verified.sub,
+    oid: typeof verified.oid === "string" ? verified.oid : undefined,
+    email:
+      typeof verified.email === "string"
+        ? verified.email
+        : typeof verified.preferred_username === "string"
+          ? verified.preferred_username
+          : undefined,
+    name: typeof verified.name === "string" ? verified.name : undefined,
   };
 };

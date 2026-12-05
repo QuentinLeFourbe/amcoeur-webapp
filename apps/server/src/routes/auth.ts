@@ -1,15 +1,17 @@
 import { Router } from "express";
 
 import {
-  handleOAuthCallback,
+  handleGoogleCallback,
+  handleMicrosoftLogin,
   logoutSession,
-  startOAuthLogin,
+  startGoogleLogin,
 } from "../controllers/auth.js";
 
 const router = Router();
 
-router.get("/:provider/url", startOAuthLogin);
-router.post("/callback", handleOAuthCallback);
+router.get("/google/url", startGoogleLogin);
+router.post("/google/callback", handleGoogleCallback);
+router.post("/microsoft", handleMicrosoftLogin);
 router.post("/logout", logoutSession);
 
 export default router;
