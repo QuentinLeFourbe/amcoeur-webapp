@@ -1,10 +1,9 @@
 import type { UserClientData, UserServerData } from "@amcoeur/types";
-import { createHash } from "crypto";
 import { type Request, type Response } from "express";
 
 import User from "../models/user.js";
-import { addUserToBlacklist } from "../services/redisService.js";
 import { deleteDbUser, updateDbUser } from "../services/userService.js";
+import { logoutSession } from "./auth.js";
 
 export const getAllUsers = async (_req: Request, res: Response) => {
   try {
@@ -42,7 +41,6 @@ export const updateUser = async (req: Request, res: Response) => {
     if (!updatedUser) {
       res.status(404).json({ message: "Utilisateur non trouvée." });
     } else {
-      await addUserToBlacklist(updatedUser._id.toString());
       res.status(200).json(updatedUser);
     }
   } catch (err) {
@@ -64,7 +62,6 @@ export const deleteUser = async (req: Request, res: Response) => {
     if (!deletedUser) {
       res.status(404).json({ message: "Utilisateur non trouvée." });
     } else {
-      await addUserToBlacklist(deletedUser._id.toString());
       res.status(200).json({ message: "Utilisateur supprimée avec succès." });
     }
   } catch (err) {
@@ -80,18 +77,7 @@ export const deleteUser = async (req: Request, res: Response) => {
   }
 };
 
-export const logout = async (_req: Request, res: Response) => {
-  try {
-    res.clearCookie("authToken");
-    res.clearCookie("refreshToken");
-    res.status(200).json({ message: "User Logged Out" });
-  } catch (err) {
-    res.locals.logger.error(err);
-    res.status(500).json({
-      message: "Une erreur s'est produite lors de la déconnexion.",
-    });
-  }
-};
+export const logout = logoutSession;
 
 export const getCurrentUserFromToken = async (_req: Request, res: Response) => {
   try {
@@ -100,11 +86,12 @@ export const getCurrentUserFromToken = async (_req: Request, res: Response) => {
       return res.status(404).send();
     }
 
-    const clientUser = {
+    const clientUser: UserClientData = {
       fullname: user.fullname,
+      email: user.email,
       permissions: user.permissions,
       _id: user._id.toString(),
-    } as UserClientData;
+    };
     return res.status(200).send(clientUser);
   } catch (err) {
     res.locals.logger.error(err);
@@ -113,24 +100,4 @@ export const getCurrentUserFromToken = async (_req: Request, res: Response) => {
       error: err,
     });
   }
-};
-
-export const generateCodeChallenge = (req: Request, res: Response) => {
-  const { codeVerifier } = req.body;
-
-  if (!codeVerifier) {
-    return res.status(400).json({ error: "codeVerifier is required" });
-  }
-
-  // Hachage SHA-256 du code verifier
-  const hash = createHash("sha256").update(codeVerifier).digest();
-
-  // Encode en base64-url
-  const codeChallenge = hash
-    .toString("base64")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-
-  return res.status(200).json(codeChallenge);
 };

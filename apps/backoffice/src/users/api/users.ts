@@ -21,6 +21,3 @@ export const activateUser = (user: UserClientData, active: boolean = true) => {
   }
   return axios.put(`/api/users/${user._id}`, { permissions });
 };
-
-export const getCodeChallenge = (codeVerifier: string) =>
-  axios.post(`/api/users/code_challenge`, { codeVerifier });

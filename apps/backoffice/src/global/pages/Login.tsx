@@ -1,32 +1,22 @@
-import { HeartHandshake,ShieldCheck } from "lucide-react";
+import { HeartHandshake, ShieldCheck } from "lucide-react";
+import { useState } from "react";
 
 import { css } from "../../../styled-system/css";
 import AmcoeurLogo from "../assets/icons/amcoeur_logo_light.webp";
 import AuthButton from "../components/atoms/AuthButton/AuthButton";
-import { getGoogleLoginUrl, getMicrosoftLoginUrl } from "../utils/auth";
+import ErrorLabel from "../components/atoms/ErrorLabel/ErrorLabel";
+import { getOAuthLoginUrl, OAuthProvider } from "../utils/auth";
 
 function Login() {
-  const microsoftLogin = async () => {
-    try {
-      const loginUrl = await getMicrosoftLoginUrl({
-        clientId: import.meta.env.VITE_MS_CLIENT_ID,
-        redirectUri: `${window.location.origin}/login/redirect`,
-      });
-      window.location.href = loginUrl.toString();
-    } catch {
-      // ignore
-    }
-  };
+  const [error, setError] = useState("");
 
-  const googleLogin = async () => {
+  const handleLogin = async (provider: OAuthProvider) => {
+    setError("");
     try {
-      const loginUrl = await getGoogleLoginUrl({
-        clientId: import.meta.env.VITE_GOOGLE_CLIENT_ID,
-        redirectUri: `${window.location.origin}/login/redirect`,
-      });
-      window.location.href = loginUrl.toString();
+      const loginUrl = await getOAuthLoginUrl(provider);
+      window.location.href = loginUrl;
     } catch {
-      // ignore
+      setError("Impossible d'initialiser la connexion. Veuillez réessayer.");
     }
   };
 
@@ -50,15 +40,17 @@ function Login() {
           <div className={buttonGroupStyle}>
             <AuthButton
               variants={{ provider: "microsoft" }}
-              onClick={microsoftLogin}
+              onClick={() => handleLogin("microsoft")}
               label="Connexion avec Microsoft"
             />
             <AuthButton
               variants={{ provider: "google" }}
-              onClick={googleLogin}
+              onClick={() => handleLogin("google")}
               label="Connexion avec Google"
             />
           </div>
+
+          {error && <ErrorLabel>{error}</ErrorLabel>}
 
           <div className={infoBoxStyle}>
             <div className={infoItemStyle}>
