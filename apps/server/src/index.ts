@@ -19,6 +19,7 @@ import contactRoutes from "./routes/contact.js";
 import emailRoutes from "./routes/email.js";
 import emailingRoutes from "./routes/emailing.js";
 import formsRoutes from "./routes/form.js";
+import imageRoutes from "./routes/image.js";
 import metricsRoutes from "./routes/metrics.js";
 import pageRoutes from "./routes/page.js";
 import userRoutes from "./routes/user.js";
@@ -85,16 +86,16 @@ const getStaticPath = (folderName: string) => {
   return `/app/apps/server/${folderName}`;
 };
 
-const uploadsPath = getStaticPath("uploads");
 const assetsPath = getStaticPath("assets");
 
-app.use("/images", express.static(uploadsPath));
 app.use("/assets", express.static(assetsPath));
 
 app.use(getRequestLogger);
 app.get("/health", (_req, res) => {
   res.status(200).send("OK");
 });
+
+app.use("/images", imageRoutes);
 
 app.use("/auth", authRoutes);
 app.use("/users", userRoutes);
