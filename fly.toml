@@ -36,6 +36,9 @@ primary_region = "cdg"
     timeout = "5s"
     path = "/health"
 
+# Volume conservé temporairement pendant la migration vers Tigris (S3).
+# Une fois `fly storage create` + `node /app/apps/server/src/scripts/migrateUploadsToS3.ts` exécutés,
+# supprimer ce bloc [mounts] pour passer sur 2+ machines (`fly scale count 2`).
 [mounts]
   source="images"
   destination="/app/apps/server/uploads"

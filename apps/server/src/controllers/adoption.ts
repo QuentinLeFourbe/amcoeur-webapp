@@ -8,6 +8,7 @@ import type { Request, Response } from "express";
 
 import Adoption from "../models/adoption.js";
 import { paginate } from "../services/dbService.js";
+import { uploadMulterFile } from "../services/storageService.js";
 import {
   convertAdoptionToPublicData,
   getAdoptionFilter,
@@ -17,10 +18,12 @@ import { parseBoolean, parseQueryArray } from "../utils/query.js";
 
 export const createAdoption = async (req: Request, res: Response) => {
   try {
-    const files = req.files as Express.Multer.File[];
+    const files = req.files as Express.Multer.File[] | undefined;
+    const uploadedFile = req.file || files?.[0];
     let imageUrl = "";
-    if (files && files.length && files[0]?.filename) {
-      imageUrl = `/api/images/${files?.[0]?.filename}`;
+    if (uploadedFile) {
+      const filename = await uploadMulterFile(uploadedFile);
+      imageUrl = `/api/images/${filename}`;
     }
 
     const newAdoption = new Adoption({
@@ -49,7 +52,9 @@ export const deleteAdoption = async (req: Request, res: Response) => {
     });
     if (deletedAnswer) {
       if (deletedAnswer.imageUrl) {
-        deleteUploadedImage(deletedAnswer.imageUrl);
+        await deleteUploadedImage(deletedAnswer.imageUrl).catch((err) =>
+          res.locals.logger?.error("Failed to delete adoption image:", err),
+        );
       }
 
       res.status(200).json({ message: "Réponse supprimé avec succès" });
@@ -79,12 +84,16 @@ export const updateAdoption = async (req: Request, res: Response) => {
       updatedAdoptionData.visible = false;
     }
 
-    const files = req.files as Express.Multer.File[];
+    const files = req.files as Express.Multer.File[] | undefined;
+    const uploadedFile = req.file || files?.[0];
     let imageUrl = updatedAdoptionData.imageUrl || "";
-    if (files && files.length && files[0]?.filename) {
-      imageUrl = `/api/images/${files?.[0]?.filename}`;
+    if (uploadedFile) {
+      const filename = await uploadMulterFile(uploadedFile);
+      imageUrl = `/api/images/${filename}`;
       if (updatedAdoptionData.imageUrl) {
-        deleteUploadedImage(updatedAdoptionData.imageUrl);
+        await deleteUploadedImage(updatedAdoptionData.imageUrl).catch((err) =>
+          res.locals.logger?.error("Failed to delete old adoption image:", err),
+        );
       }
     }
 

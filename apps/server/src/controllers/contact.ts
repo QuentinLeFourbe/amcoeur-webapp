@@ -1,6 +1,5 @@
 import type { ContactImportData } from "@amcoeur/types";
 import type { Request, Response } from "express";
-import fs from "fs";
 import Papa from "papaparse";
 import XLSX from "xlsx";
 
@@ -137,14 +136,12 @@ export const importContacts = async (req: Request, res: Response) => {
     return res.status(400).send("Aucun fichier n'a été téléchargé");
   }
 
-  const filePath = req.file.path;
-
   try {
     let data: ContactImportData[] = [];
 
     if (req.file.originalname.toLowerCase().endsWith(".csv")) {
       try {
-        const fileContent = fs.readFileSync(filePath, "utf8");
+        const fileContent = req.file.buffer.toString("utf8");
         const result = Papa.parse(fileContent, {
           header: true,
           skipEmptyLines: true,
@@ -157,7 +154,7 @@ export const importContacts = async (req: Request, res: Response) => {
       }
     } else {
       try {
-        const workbook = XLSX.readFile(filePath);
+        const workbook = XLSX.read(req.file.buffer, { type: "buffer" });
         const sheetName = workbook.SheetNames[0];
         if (sheetName) {
           const worksheet = workbook.Sheets[sheetName];
@@ -252,14 +249,5 @@ export const importContacts = async (req: Request, res: Response) => {
   } catch (err) {
     res.locals.logger.error("Erreur générale lors de l'importation:", err);
     return res.status(500).send("Erreur lors de l'importation des contacts");
-  } finally {
-    // Toujours supprimer le fichier temporaire
-    if (fs.existsSync(filePath)) {
-      try {
-        fs.unlinkSync(filePath);
-      } catch (unlinkErr) {
-        res.locals.logger.error("Impossible de supprimer le fichier temporaire:", unlinkErr);
-      }
-    }
   }
 };
