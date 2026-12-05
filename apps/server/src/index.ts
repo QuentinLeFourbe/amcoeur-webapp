@@ -14,6 +14,7 @@ import { getRequestLogger } from "./middlewares/logger.js";
 import { metricsMiddleware } from "./middlewares/metrics.js";
 import adoptionsRoutes from "./routes/adoption.js";
 import answersRoutes from "./routes/answer.js";
+import authRoutes from "./routes/auth.js";
 import contactRoutes from "./routes/contact.js";
 import emailRoutes from "./routes/email.js";
 import emailingRoutes from "./routes/emailing.js";
@@ -37,6 +38,7 @@ const corsOptions =
           "http://localhost:3002",
           "http://localhost:8888",
         ],
+        credentials: true,
         optionsSuccessStatus: 200, // some legacy browsers (IE11, various SmartTVs) choke on 204
       }
     : {
@@ -44,6 +46,7 @@ const corsOptions =
           "https://www.amcoeur.org",
           "https://administration.amcoeur.org",
         ],
+        credentials: true,
         optionsSuccessStatus: 200, // some legacy browsers (IE11, various SmartTVs) choke on 204
       };
 
@@ -93,6 +96,7 @@ app.get("/health", (_req, res) => {
   res.status(200).send("OK");
 });
 
+app.use("/auth", authRoutes);
 app.use("/users", userRoutes);
 app.use("/email", emailRoutes);
 app.use("/pages", pageRoutes);

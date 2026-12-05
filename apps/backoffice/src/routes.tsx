@@ -34,6 +34,7 @@ const authRoutes: RouteObject[] = [
   {
     path: "login",
     element: <Login />,
+    loader: userMustNotBeAuthedLoader,
   },
   {
     path: "login/redirect",
@@ -119,7 +120,6 @@ const emailingRoutes = {
 const appRoutes: RouteObject[] = [
   {
     element: <StaticPageContainer />,
-    loader: userMustNotBeAuthedLoader,
     children: authRoutes,
   },
   {
