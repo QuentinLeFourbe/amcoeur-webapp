@@ -18,5 +18,5 @@ NODE_VERSION = "26"
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; img-src 'self' https://api.amcoeur.org blob:; connect-src 'self' https://api.amcoeur.org; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'"
+    Content-Security-Policy = "default-src 'self'; img-src 'self' https://api.amcoeur.org blob:; connect-src 'self' https://api.amcoeur.org https://login.microsoftonline.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'"
 

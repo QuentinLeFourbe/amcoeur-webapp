@@ -1,23 +1,44 @@
+import jwt from "jsonwebtoken";
 import * as client from "openid-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  createAuthorizationUrl,
-  exchangeAuthorizationCode,
+  createGoogleAuthorizationUrl,
+  exchangeGoogleAuthorizationCode,
   resetProviderConfigCache,
   validateRedirectUri,
+  verifyMicrosoftIdToken,
 } from "../oauthService.js";
 import * as redisService from "../redisService.js";
 
+const { mockGetSigningKey } = vi.hoisted(() => ({
+  mockGetSigningKey: vi.fn(),
+}));
+
+vi.mock("jwks-rsa", () => ({
+  default: vi.fn(() => ({
+    getSigningKey: mockGetSigningKey,
+  })),
+}));
+
+vi.mock("jsonwebtoken", () => ({
+  default: {
+    decode: vi.fn(),
+    verify: vi.fn(),
+  },
+}));
+
 vi.mock("openid-client", () => ({
   discovery: vi.fn(),
-  None: vi.fn(() => vi.fn()),
   randomPKCECodeVerifier: vi.fn(() => "test-code-verifier"),
   calculatePKCECodeChallenge: vi.fn(async () => "test-code-challenge"),
   randomState: vi.fn(() => "test-state-123"),
   randomNonce: vi.fn(() => "test-nonce-456"),
   buildAuthorizationUrl: vi.fn(
-    () => new URL("https://accounts.google.com/o/oauth2/v2/auth?state=test-state-123"),
+    () =>
+      new URL(
+        "https://accounts.google.com/o/oauth2/v2/auth?state=test-state-123",
+      ),
   ),
   authorizationCodeGrant: vi.fn(),
 }));
@@ -78,15 +99,14 @@ describe("oauthService", () => {
     });
   });
 
-  describe("createAuthorizationUrl", () => {
+  describe("createGoogleAuthorizationUrl", () => {
     it("generates PKCE S256 + state + nonce and persists state in Redis", async () => {
       vi.stubEnv("NODE_ENV", "production");
       vi.stubEnv("GOOGLE_CLIENT_ID", "google-id");
       vi.stubEnv("GOOGLE_CLIENT_SECRET", "google-secret");
       vi.mocked(client.discovery).mockResolvedValue(fakeConfig);
 
-      const result = await createAuthorizationUrl(
-        "google",
+      const result = await createGoogleAuthorizationUrl(
         "https://administration.amcoeur.org/login/redirect",
       );
 
@@ -116,10 +136,10 @@ describe("oauthService", () => {
     });
   });
 
-  describe("exchangeAuthorizationCode", () => {
+  describe("exchangeGoogleAuthorizationCode", () => {
     it("rejects when cookie state does not match URL state (CSRF protection)", async () => {
       await expect(
-        exchangeAuthorizationCode(
+        exchangeGoogleAuthorizationCode(
           "https://administration.amcoeur.org/login/redirect?code=abc&state=url-state",
           "different-cookie-state",
         ),
@@ -131,7 +151,7 @@ describe("oauthService", () => {
       vi.mocked(redisService.consumeOAuthState).mockResolvedValue(null);
 
       await expect(
-        exchangeAuthorizationCode(
+        exchangeGoogleAuthorizationCode(
           "https://administration.amcoeur.org/login/redirect?code=abc&state=same-state",
           "same-state",
         ),
@@ -157,7 +177,7 @@ describe("oauthService", () => {
         }),
       } as unknown as Awaited<ReturnType<typeof client.authorizationCodeGrant>>);
 
-      const result = await exchangeAuthorizationCode(
+      const claims = await exchangeGoogleAuthorizationCode(
         "https://administration.amcoeur.org/login/redirect?code=auth-code&state=valid-state",
         "valid-state",
       );
@@ -174,14 +194,61 @@ describe("oauthService", () => {
           idTokenExpected: true,
         },
       );
-      expect(result).toEqual({
-        provider: "google",
-        claims: {
-          sub: "google-sub-1",
-          oid: undefined,
-          email: "volunteer@amcoeur.org",
-          name: "Jane Doe",
-        },
+      expect(claims).toEqual({
+        sub: "google-sub-1",
+        email: "volunteer@amcoeur.org",
+        name: "Jane Doe",
+      });
+    });
+  });
+
+  describe("verifyMicrosoftIdToken", () => {
+    it("rejects tokens with an untrusted issuer", async () => {
+      vi.stubEnv("MS_CLIENT_ID", "ms-client-id");
+      vi.mocked(jwt.decode).mockReturnValue({
+        header: { alg: "RS256", kid: "key-1" },
+        payload: { iss: "https://evil.example.com/v2.0" },
+        signature: "sig",
+      });
+
+      await expect(verifyMicrosoftIdToken("fake-token")).rejects.toThrow(
+        /Invalid Microsoft token issuer/,
+      );
+    });
+
+    it("verifies RS256 signature against Microsoft JWKS and returns claims", async () => {
+      vi.stubEnv("MS_CLIENT_ID", "ms-client-id");
+      const tenantId = "9188040d-6c67-4c5b-b112-36a304b66dad";
+      const issuer = `https://login.microsoftonline.com/${tenantId}/v2.0`;
+
+      vi.mocked(jwt.decode).mockReturnValue({
+        header: { alg: "RS256", kid: "ms-kid-1" },
+        payload: { iss: issuer, tid: tenantId },
+        signature: "sig",
+      });
+      mockGetSigningKey.mockResolvedValue({
+        getPublicKey: () => "public-key-pem",
+      });
+      vi.mocked(jwt.verify).mockReturnValue({
+        sub: "ms-sub-1",
+        oid: "ms-oid-1",
+        email: "admin@amcoeur.org",
+        name: "Admin User",
+      } as never);
+
+      const claims = await verifyMicrosoftIdToken("valid-ms-token");
+
+      expect(mockGetSigningKey).toHaveBeenCalledWith("ms-kid-1");
+      expect(jwt.verify).toHaveBeenCalledWith("valid-ms-token", "public-key-pem", {
+        algorithms: ["RS256"],
+        audience: "ms-client-id",
+        issuer,
+      });
+      expect(claims).toEqual({
+        sub: "ms-sub-1",
+        oid: "ms-oid-1",
+        email: "admin@amcoeur.org",
+        name: "Admin User",
       });
     });
   });
