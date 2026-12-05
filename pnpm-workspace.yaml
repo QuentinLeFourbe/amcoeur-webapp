@@ -2,5 +2,10 @@ packages:
   - apps/*
   - libs/*
 
-onlyBuiltDependencies:
-  - esbuild
+allowBuilds:
+  '@swc/core': true
+  esbuild: true
+  nx: true
+  puppeteer: false
+  sharp: true
+  unrs-resolver: true

@@ -2,12 +2,13 @@ import mdx from "@mdx-js/rollup";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import svgr from "vite-plugin-svgr";
-import { nxViteTsPaths } from "@nx/vite/plugins/nx-tsconfig-paths.plugin";
-import { nxCopyAssetsPlugin } from "@nx/vite/plugins/nx-copy-assets.plugin";
 
 export default defineConfig(({ mode }) => ({
   root: import.meta.dirname,
   cacheDir: "../../node_modules/.vite/apps/backoffice",
+  resolve: {
+    tsconfigPaths: true,
+  },
 
   server: {
     port: 3002,
@@ -30,8 +31,6 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     { enforce: "pre", ...mdx() },
     react(),
-    nxViteTsPaths(),
-    nxCopyAssetsPlugin(["*.md"]),
     svgr(),
   ],
 

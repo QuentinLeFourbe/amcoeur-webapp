@@ -52,9 +52,8 @@
     {
       "plugin": "@nx/vitest",
       "options": {
-        "testTargetName": "vitest:test",
-        "ciTargetName": "test-ci",
-        "testMode": "watch"
+        "testTargetName": "test",
+        "ciTargetName": "test-ci"
       }
     },
     {
@@ -95,5 +94,6 @@
         "unitTestRunner": "vitest"
       }
     }
-  }
+  },
+  "analytics": false
 }
