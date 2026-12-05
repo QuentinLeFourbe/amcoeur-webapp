@@ -1,39 +1,51 @@
 import { ShieldAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { css } from "../../../styled-system/css";
-import { applyAuthToken } from "../api/axios";
+import { queryClient } from "../api/queryClient";
 import AmcoeurLogo from "../assets/icons/amcoeur_logo_light.webp";
 import ErrorLabel from "../components/atoms/ErrorLabel/ErrorLabel";
 import Spinner from "../components/atoms/Spinner/Spinner";
 import useCurrentUrl from "../hooks/useCurrentUrl";
-import { getAndStoreToken } from "../utils/auth";
+import { completeOAuthCallback } from "../utils/auth";
+import { checkUserPermissions } from "../utils/user";
 
 function LoginRedirect() {
   const [error, setError] = useState("");
   const navigate = useNavigate();
   const currentUrl = useCurrentUrl();
+  const hasSubmittedRef = useRef(false);
 
   useEffect(() => {
-    const getToken = async () => {
+    if (hasSubmittedRef.current) {
+      return;
+    }
+    hasSubmittedRef.current = true;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const exchangeCode = async () => {
       try {
-        const token = await getAndStoreToken({
-          microsoftClientId: import.meta.env.VITE_MS_CLIENT_ID,
-          googleClientId: import.meta.env.VITE_GOOGLE_CLIENT_ID,
-          googleClientSecret: import.meta.env.VITE_GOOGLE_CLIENT_NOT_SO_SECRET,
-          currentUrl,
-        });
-        applyAuthToken();
-        if (token) {
-          // Petit délai artificiel pour une transition plus fluide visuellement
-          setTimeout(() => navigate("/", { replace: true }), 800);
-        }
+        const user = await completeOAuthCallback(currentUrl);
+        queryClient.setQueryData(["currentUser"], { data: user });
+        const destination = checkUserPermissions(user, ["inactive"])
+          ? "/inactive"
+          : "/";
+        // Petit délai visuel pour une transition fluide
+        timer = setTimeout(() => navigate(destination, { replace: true }), 400);
       } catch {
         setError("Erreur lors de la récupération de votre session.");
       }
     };
-    getToken();
+
+    exchangeCode();
+
+    return () => {
+      if (timer) {
+        clearTimeout(timer);
+      }
+    };
   }, [currentUrl, navigate]);
 
   return (

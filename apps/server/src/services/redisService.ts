@@ -1,8 +1,30 @@
 import type { UserServerData } from "@amcoeur/types";
+import crypto from "crypto";
 import { createClient } from "redis";
 
 import { logger } from "../utils/logger.js";
 import { cacheOperationsTotal } from "./metricsService.js";
+
+export type OAuthProvider = "google" | "microsoft";
+
+export type OAuthStatePayload = {
+  provider: OAuthProvider;
+  codeVerifier: string;
+  nonce: string;
+  redirectUri: string;
+};
+
+export type SessionData = {
+  userId: string;
+  provider: OAuthProvider;
+  createdAt: number;
+  lastAccessedAt: number;
+};
+
+export const OAUTH_STATE_TTL_SECONDS = 10 * 60; // 10 minutes
+export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
+export const SESSION_REFRESH_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
+export const USER_CACHE_TTL_SECONDS = 5 * 60; // 5 minutes
 
 export const redisClient = createClient({ url: process.env.REDIS_URL || "" });
 
@@ -51,76 +73,120 @@ export const invalidateCache = async (key: string) => {
   }
 };
 
-export const addUserToBlacklist = async (userId: string) => {
-  await redisClient.set(`bl_${userId}`, Date.now(), {
-    EX: 7 * 24 * 60 * 60, // 7 days in seconds
+// --- OAuth transient state (PKCE + nonce + CSRF state) ---
+
+const oauthStateKey = (state: string) => `oauth_state:${state}`;
+
+export const saveOAuthState = async (
+  state: string,
+  payload: OAuthStatePayload,
+  ttlSeconds = OAUTH_STATE_TTL_SECONDS,
+) => {
+  await redisClient.set(oauthStateKey(state), JSON.stringify(payload), {
+    EX: ttlSeconds,
   });
 };
 
-export const getUserBlacklistTime = async (userId: string) => {
-  const timestamp = await redisClient.get(`bl_${userId}`);
-  if (!timestamp) {
+export const consumeOAuthState = async (
+  state: string,
+): Promise<OAuthStatePayload | null> => {
+  const raw = await redisClient.getDel(oauthStateKey(state));
+  if (!raw) {
     return null;
   }
-  return parseInt(timestamp, 10);
+  return JSON.parse(raw) as OAuthStatePayload;
 };
 
-export const addMsUserToRedis = async (
+// --- Server-side sessions ---
+
+const sessionKey = (sessionId: string) => `session:${sessionId}`;
+const userSessionsKey = (userId: string) => `user_sessions:${userId}`;
+
+export const createSession = async (
+  userId: string,
+  provider: OAuthProvider,
+): Promise<string> => {
+  const sessionId = crypto.randomBytes(32).toString("base64url");
+  const now = Date.now();
+  const payload: SessionData = {
+    userId,
+    provider,
+    createdAt: now,
+    lastAccessedAt: now,
+  };
+
+  await redisClient.set(sessionKey(sessionId), JSON.stringify(payload), {
+    EX: SESSION_TTL_SECONDS,
+  });
+  await redisClient.sAdd(userSessionsKey(userId), sessionId);
+  await redisClient.expire(userSessionsKey(userId), SESSION_TTL_SECONDS);
+
+  return sessionId;
+};
+
+export const getSession = async (
+  sessionId: string,
+): Promise<SessionData | null> => {
+  const raw = await redisClient.get(sessionKey(sessionId));
+  if (!raw) {
+    return null;
+  }
+  return JSON.parse(raw) as SessionData;
+};
+
+export const touchSession = async (
+  sessionId: string,
+  session: SessionData,
+): Promise<void> => {
+  const updated: SessionData = {
+    ...session,
+    lastAccessedAt: Date.now(),
+  };
+  await redisClient.set(sessionKey(sessionId), JSON.stringify(updated), {
+    EX: SESSION_TTL_SECONDS,
+  });
+  await redisClient.expire(userSessionsKey(session.userId), SESSION_TTL_SECONDS);
+};
+
+export const deleteSession = async (sessionId: string): Promise<void> => {
+  const session = await getSession(sessionId);
+  await redisClient.del(sessionKey(sessionId));
+  if (session?.userId) {
+    await redisClient.sRem(userSessionsKey(session.userId), sessionId);
+  }
+};
+
+export const deleteAllUserSessions = async (userId: string): Promise<void> => {
+  const sessionIds = await redisClient.sMembers(userSessionsKey(userId));
+  if (sessionIds.length > 0) {
+    await redisClient.del(sessionIds.map(sessionKey));
+  }
+  await redisClient.del(userSessionsKey(userId));
+};
+
+// --- User lookup cache ---
+
+const userCacheKey = (userId: string) => `user:${userId}`;
+
+export const cacheUser = async (
   user: UserServerData,
-  tokenExp: number,
-) => {
-  const expiresIn = tokenExp - Math.floor(Date.now() / 1000);
-  await redisClient.set(`ms_${user.microsoftId}`, JSON.stringify(user), {
-    EX: expiresIn,
+  ttlSeconds = USER_CACHE_TTL_SECONDS,
+): Promise<void> => {
+  await redisClient.set(userCacheKey(user._id.toString()), JSON.stringify(user), {
+    EX: ttlSeconds,
   });
 };
 
-export const addGoogleUserToRedis = async (
-  user: UserServerData,
-  tokenExp: number,
-) => {
-  const expiresIn = tokenExp - Math.floor(Date.now() / 1000);
-  await redisClient.set(`google_${user.googleId}`, JSON.stringify(user), {
-    EX: expiresIn,
-  });
+export const getCachedUser = async (
+  userId: string,
+): Promise<UserServerData | null> => {
+  const raw = await redisClient.get(userCacheKey(userId));
+  if (!raw) {
+    return null;
+  }
+  return JSON.parse(raw) as UserServerData;
 };
 
-export const getMsUserFromRedis = async (msObjectId: string) => {
-  try {
-    const stringifiedUser = await redisClient.get(`ms_${msObjectId}`);
-    if (!stringifiedUser) {
-      throw Error("No Microsoft user found for msObjectId: " + msObjectId);
-    }
-    const parsedUser = JSON.parse(stringifiedUser);
-    return parsedUser;
-  } catch (error) {
-    throw new Error(`Cannot find MS user in redis db: ${error} `, { cause: error });
-  }
-};
-
-export const getGoogleUserFromRedis = async (googleObjectId: string) => {
-  try {
-    const stringifiedUser = await redisClient.get(`google_${googleObjectId}`);
-    if (!stringifiedUser) {
-      throw Error("No Google user found for googleObjectId: " + googleObjectId);
-    }
-    const parsedUser = JSON.parse(stringifiedUser);
-    return parsedUser;
-  } catch (error) {
-    throw new Error(`Cannot find Google user in redis db: ${error} `, { cause: error });
-  }
-};
-
-export const removeMsUserFromRedis = async (msObjectId: string) => {
-  const result = await redisClient.del(`ms_${msObjectId}`);
-  if (result === 0) {
-    logger.warn("Cannot delete user from Redis: user not found");
-  }
-};
-
-export const removeGoogleUserFromRedis = async (googleObjectId: string) => {
-  const result = await redisClient.del(`google_${googleObjectId}`);
-  if (result === 0) {
-    logger.warn("Cannot delete user from Redis: user not found");
-  }
+export const invalidateCachedUser = async (userId: string): Promise<void> => {
+  await redisClient.del(userCacheKey(userId));
 };
