@@ -1,12 +1,12 @@
-import type { User as UserType,UserServerData } from "@amcoeur/types";
+import type { User as UserType, UserServerData } from "@amcoeur/types";
 
 import User from "../models/user.js";
 import { sendEmail } from "../services/mailService.js";
-import type { JWTToken } from "../types/oauth.js";
 import { checkUserPermissions } from "../utils/user.js";
+import type { OAuthUserClaims } from "./oauthService.js";
 import {
-  removeGoogleUserFromRedis,
-  removeMsUserFromRedis,
+  deleteAllUserSessions,
+  invalidateCachedUser,
 } from "./redisService.js";
 
 export const sendAccountNotificationEmail = async (
@@ -22,55 +22,55 @@ export const sendAccountNotificationEmail = async (
   await sendEmail(mailOptions);
 };
 
-export const getOrCreateMsUser = async (msToken: JWTToken) => {
-  const { oid } = msToken;
-  let user = await User.findOne({ microsoftId: oid });
+export const getOrCreateMsUser = async (claims: OAuthUserClaims) => {
+  const microsoftId = claims.oid || claims.sub;
+  let user = await User.findOne({ microsoftId });
+
   if (
+    process.env.ADMIN_MS_ID &&
     user?.microsoftId === process.env.ADMIN_MS_ID &&
-    !checkUserPermissions(user as UserServerData, ["admin"])
+    (!checkUserPermissions(user as UserServerData, ["admin"]) ||
+      checkUserPermissions(user as UserServerData, ["inactive"]))
   ) {
     user = await User.findByIdAndUpdate(
-      user?._id,
+      user._id,
       { permissions: ["admin"] },
-      {
-        new: true,
-      },
+      { new: true },
     );
   }
 
   if (!user) {
     user = await createUser({
-      microsoftId: oid,
-      email: msToken.email,
-      fullname: msToken.name,
+      microsoftId,
+      email: claims.email,
+      fullname: claims.name,
     });
   }
+
   return user;
 };
 
-export const getOrCreateGoogleUser = async (token: JWTToken) => {
-  const { sub } = token;
+export const getOrCreateGoogleUser = async (claims: OAuthUserClaims) => {
+  const { sub } = claims;
   let user = await User.findOne({ googleId: sub });
 
   if (!user) {
     user = await createUser({
       googleId: sub,
-      email: token.email,
-      fullname: token.name,
+      email: claims.email,
+      fullname: claims.name,
     });
   }
+
   return user;
 };
 
-export const updateDbUser = async (userId: string, user: UserServerData) => {
+export const updateDbUser = async (userId: string, user: Partial<UserServerData>) => {
   const updatedUser = await User.findOneAndUpdate({ _id: userId }, user, {
     new: true,
   });
-  if (updatedUser?.microsoftId) {
-    removeMsUserFromRedis(updatedUser.microsoftId);
-  }
-  if (updatedUser?.googleId) {
-    removeGoogleUserFromRedis(updatedUser.googleId);
+  if (updatedUser) {
+    await invalidateCachedUser(updatedUser._id.toString());
   }
   return updatedUser;
 };
@@ -87,7 +87,8 @@ export const createUser = async (
   dbUser.microsoftId = user.microsoftId || "";
   dbUser.googleId = user.googleId || "";
   dbUser.email = user.email || "";
-  if (user.microsoftId === process.env.ADMIN_MS_ID) {
+
+  if (process.env.ADMIN_MS_ID && user.microsoftId === process.env.ADMIN_MS_ID) {
     dbUser.permissions = ["admin"];
   } else {
     dbUser.permissions = ["inactive"];
@@ -96,7 +97,7 @@ export const createUser = async (
 
   sendAccountNotificationEmail(
     { fullname: dbUser.fullname, email: dbUser.email },
-    checkUserPermissions(dbUser, ["inactive"]),
+    !checkUserPermissions(dbUser, ["inactive"]),
     checkUserPermissions(dbUser, ["admin"]),
   );
 
@@ -105,11 +106,10 @@ export const createUser = async (
 
 export const deleteDbUser = async (id: string) => {
   const deletedUser = await User.findOneAndDelete({ _id: id });
-  if (deletedUser?.microsoftId) {
-    removeMsUserFromRedis(deletedUser.microsoftId);
-  }
-  if (deletedUser?.googleId) {
-    removeGoogleUserFromRedis(deletedUser.googleId);
+  if (deletedUser) {
+    const userId = deletedUser._id.toString();
+    await invalidateCachedUser(userId);
+    await deleteAllUserSessions(userId);
   }
   return deletedUser;
 };
