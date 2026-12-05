@@ -12,6 +12,9 @@ status = 200
 command = "pnpm run build:backoffice"
 publish = "dist/apps/backoffice"
 
+[build.environment]
+NODE_VERSION = "26"
+
 [[headers]]
   for = "/*"
   [headers.values]

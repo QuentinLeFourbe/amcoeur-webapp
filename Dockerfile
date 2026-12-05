@@ -1,8 +1,8 @@
-# Utilisation de l'image Node.js LTS
-FROM node:lts
+# Utilisation de l'image Node.js 26 LTS
+FROM node:26
 
 # Installation de pnpm
-RUN npm install -g pnpm
+RUN npm install -g pnpm@12
 
 # Répertoire de travail dans le conteneur
 WORKDIR /app
@@ -12,6 +12,7 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/server/package.json ./apps/server/
 COPY apps/client/package.json ./apps/client/
 COPY apps/backoffice/package.json ./apps/backoffice/
+COPY libs/email-builder/package.json ./libs/email-builder/
 
 # Installation des dépendances avec pnpm
 RUN pnpm install --frozen-lockfile

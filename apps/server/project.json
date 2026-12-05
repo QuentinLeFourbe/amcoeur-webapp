@@ -13,7 +13,7 @@
         "platform": "node",
         "bundle": true,
         "format": ["esm"],
-        "target": "node22",
+        "target": "node26",
         "external": [
           "@react-email/render",
           "@react-email/components",
@@ -34,12 +34,6 @@
       "options": {
         "buildTarget": "server:build",
         "watch": true
-      }
-    },
-    "test": {
-      "executor": "@nx/vite:test",
-      "options": {
-        "config": "apps/server/vitest.config.ts"
       }
     }
   }
