@@ -21,7 +21,7 @@ Les schémas JSON complets sont mis en cache localement dans `~/.gemini/antigrav
 | `jira_get_all_projects` | Lister tous les projets accessibles | `include_archived` (défaut `false`) |
 | `jira_search_projects` | Rechercher un projet par nom/préfixe | Léger (picker endpoint) |
 | `jira_get_project_issues` | Tickets d'un projet | `project_key: "AMC"`, `limit` (1–50) |
-| `jira_get_project_issue_types` | Types de tickets disponibles sur un projet | Pour `AMC` : `Epic`, `Story`, `Tâche`, `Subtask` |
+| `jira_get_project_issue_types` | Types de tickets disponibles sur un projet | Pour `AMC` : `Epic`, `Story`, `Tâche`, `Bug`, `Subtask` |
 | `jira_get_create_fields` | Champs requis/disponibles à la création | Nécessite `project_key` + `issue_type` |
 | `jira_get_project_fields` / `jira_search_fields` | Découvrir les champs standards et custom fields | Utile pour trouver un `customfield_*` |
 | `jira_get_field_options` | Valeurs autorisées d'un champ select/custom | — |
@@ -52,7 +52,7 @@ Les schémas JSON complets sont mis en cache localement dans `~/.gemini/antigrav
 
 | Tool | Purpose | Key Notes |
 | :--- | :--- | :--- |
-| `jira_create_issue` | Créer un ticket | `project_key: "AMC"`, `summary`, `issue_type` (`Tâche`\|`Story`\|`Epic`\|`Subtask`), `description` (Markdown), `additional_fields` (JSON string) |
+| `jira_create_issue` | Créer un ticket | `project_key: "AMC"`, `summary`, `issue_type` (`Tâche`\|`Story`\|`Bug`\|`Epic`\|`Subtask`), `description` (Markdown), `additional_fields` (JSON string, ex. `customfield_10016` pour Story Points) |
 | `jira_batch_create_issues` | Créer plusieurs tickets en lot | `issues` en JSON string; supporte `validate_only: true`; **confirmer avant** |
 | `jira_update_issue` | Modifier champs + transition + commentaire + worklog | **Toujours passer `return_fields: "status"`** (évite `*all`); `fields` et `additional_fields` en JSON string |
 | `jira_transition_issue` | Changer le statut d'un ticket | `transition_id` : `11` (`À faire`), `21` (`En cours`), `31` (`In Review` / `Revue en cours`), `41` (`Terminé` / `Terminé(e)`) |

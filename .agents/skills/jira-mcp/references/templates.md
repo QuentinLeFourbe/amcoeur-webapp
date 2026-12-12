@@ -12,7 +12,7 @@ Consulter ce fichier avant toute création ou refonte de ticket (`jira_create_is
 | **`Epic`** | Chantier fonctionnel ou technique regroupant plusieurs livrables (ex. *OAuth BFF*, *Email Composer*, *S3 Storage*). | Plusieurs jours / semaines | Aucun |
 | **`Story`** | Valeur livrée à un utilisateur final (membre, admin, visiteur) avec critères d'acceptation vérifiables. | 1 PR (ou quelques subtasks) | `Epic` *(recommandé)* |
 | **`Tâche`** | Travail technique sans valeur utilisateur directe (refactor, infra Fly.io/Tigris/Redis, upgrade Node, CI, doc). | 1 PR | `Epic` *(optionnel)* |
-| **`Bug`** | Comportement cassé ou régression par rapport au comportement attendu. *(Vérifier que le type `Bug` est bien actif dans `AMC` via `jira_get_project_issue_types` ; s'il n'est pas encore créé dans Jira, demander à l'utilisateur avant de fallback sur `Tâche` + label `bug`.)* | 1 PR | `Epic` *(optionnel)* |
+| **`Bug`** | Comportement cassé ou régression par rapport au comportement attendu (`id: 10010`). | 1 PR | `Epic` *(optionnel)* |
 | **`Subtask`** | Découpage technique d'une `Story` ou `Tâche` trop grosse (ex. backend vs frontend vs tests). | Quelques heures | `Story` ou `Tâche` *(obligatoire via `additional_fields: '{"parent": "AMC-XX"}'`)* |
 
 ---
@@ -22,17 +22,19 @@ Consulter ce fichier avant toute création ou refonte de ticket (`jira_create_is
 **Format** : `[<Scope>] <Action verb> <concise description>`
 
 - **Scopes autorisés** :
-  - `[Client]` — frontend React (`apps/client`)
+  - `[Client]` — site vitrine React (`apps/client`)
+  - `[Backoffice]` — interface d'administration (`apps/backoffice`)
   - `[Server]` — backend Express (`apps/server`)
   - `[Fullstack]` — changement coordonné front + back + `@amcoeur/types`
-  - `[Types]` — package partagé `@amcoeur/types`
+  - `[Types]` — package partagé `@amcoeur/types` (`libs/types`)
+  - `[Email]` — librairie emailing (`libs/email-builder`)
   - `[Infra]` — Fly.io, Docker, Tigris S3, Upstash Redis, CI/CD
   - `[Docs]` — documentation dans `docs/` ou `GEMINI.md`
   - `[Chore]` — outillage Nx, lint, dépendances, configs dev
 - **Verbes recommandés** : `Add`, `Implement`, `Fix`, `Update`, `Refactor`, `Remove`, `Migrate`, `Configure`, `Document`.
 - **Exemples** :
   - `[Server] Add OAuth BFF callback endpoint`
-  - `[Client] Implement email composer toolbar`
+  - `[Backoffice] Implement email composer toolbar`
   - `[Fullstack] Support image uploads via Tigris S3`
   - `[Server] Fix Zod CSP header validation`
   - `[Infra] Upgrade runtime to Node 26`
@@ -45,12 +47,31 @@ Consulter ce fichier avant toute création ou refonte de ticket (`jira_create_is
 Passer les labels via `additional_fields: '{"labels": ["server", "security"]}'`.
 Règles : **1 à 3 labels max**, toujours en `kebab-case` minuscule, issus de cette liste :
 
-- **Couche / périmètre** : `client`, `server`, `shared-types`, `infra`, `docs`
+- **Couche / périmètre** : `client`, `backoffice`, `server`, `types`, `email-builder`, `infra`, `docs`
 - **Nature / transverse** : `bug`, `tech-debt`, `security`, `perf`, `i18n`, `dx`
 
 ---
 
-## 4. Templates Markdown par type
+## 4. Estimation en Story Points (Fibonacci)
+
+Estimer toute **`Story`**, **`Tâche`** et **`Bug`** à la création (ou lors du raffinement). Ne pas estimer les **`Epic`** ni les **`Subtask`** (évite le double comptage).
+
+| Points | Complexité / Effort relatif | Exemples Amcoeur |
+| :---: | :--- | :--- |
+| **`1`** | Trivial, périmètre évident, risque nul | Fix typo / i18n, ajout d'un champ simple dans `@amcoeur/types`, mise à jour de doc mineure |
+| **`2`** | Simple, bien compris, 1 seule couche | Endpoint Express CRUD basique, petit composant React, fix bug localisé avec test |
+| **`3`** | Modéré, 2 couches ou logique métier dédiée | Feature backoffice + API, migration de config Nx/lint, refacto d'un service |
+| **`5`** | Complexe, multi-couches ou intégration externe | Intégration Tigris S3, flux OVH/Unsubscribes complet, nouveau module backoffice |
+| **`8`** | Gros chantier à fort risque / incertitude | Refonte auth/sessions Redis, éditeur de blocs complet — **envisager de découper** |
+| **`13+`** | Trop gros pour 1 ticket | **Obligatoire : découper** en plusieurs Stories / Tâches (ou convertir en `Epic`) |
+
+**Champ Jira MCP (`AMC`)** :
+- ID vérifié : **`customfield_10016`** (*Story point estimate*, type `number`, JQL `"Story point estimate"` / `cf[10016]`).
+- Passer la valeur numérique dans `additional_fields` (ex. `'{"customfield_10016": 3}'`).
+
+---
+
+## 5. Templates Markdown par type
 
 Tous les contenus de tickets sont rédigés en **anglais**.
 
@@ -150,7 +171,7 @@ Focused piece of work contributing to the parent ticket.
 
 ---
 
-## 5. Definition of Done (DoD)
+## 6. Definition of Done (DoD)
 
 Avant de passer un ticket `AMC-XX` en **`Terminé(e)`** (`transition_id: "41"`), vérifier :
 

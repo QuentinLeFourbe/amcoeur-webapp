@@ -25,8 +25,9 @@ Utilise ce runbook pour toute interaction avec Jira Cloud via le serveur MCP `ji
   - `Epic` (id `10006`)
   - `Story` (id `10009`)
   - `Tâche` (id `10008` — nom français sur l'instance)
-  - `Bug` *(type dédié — vérifier sa disponibilité via `jira_get_project_issue_types(project_key="AMC")` avant le premier usage)*
+  - `Bug` (id `10010`)
   - `Subtask` (id `10007` — toujours fournir `additional_fields: '{"parent": "AMC-XX"}'`)
+- **Champ Story Points (`AMC`)** : `customfield_10016` (*Story point estimate*, type `number`, ex. `additional_fields: '{"customfield_10016": 3}'`).
 - **Statuts & transitions (`AMC`)** :
   - `11` → `À faire`
   - `21` → `En cours`
@@ -54,23 +55,27 @@ Utilise ce runbook pour toute interaction avec Jira Cloud via le serveur MCP `ji
 1. **Éviter les doublons** : lancer un `jira_search` rapide (`project = AMC AND text ~ "..."`) avant de créer un ticket.
 2. **Langue & format de titre** :
    - Titres et descriptions en **anglais** *(même si les types/statuts Jira de l'instance restent en français : `Tâche`, `À faire`, etc.)*.
-   - Titre standardisé : `[<Scope>] <Action verb> <concise description>` — scopes autorisés : `[Client]`, `[Server]`, `[Fullstack]`, `[Types]`, `[Infra]`, `[Docs]`, `[Chore]` (ex. `[Server] Add OAuth BFF callback`).
-3. **Templates, découpage & labels** :
+   - Titre standardisé : `[<Scope>] <Action verb> <concise description>` — scopes autorisés : `[Client]`, `[Backoffice]`, `[Server]`, `[Fullstack]`, `[Types]`, `[Email]`, `[Infra]`, `[Docs]`, `[Chore]` (ex. `[Server] Add OAuth BFF callback`).
+3. **Templates, découpage, labels & Story Points** :
    - Consulter [references/templates.md](./references/templates.md) avant de créer/refondre un ticket pour appliquer le bon template (`Epic`, `Story`, `Tâche`, `Bug`, `Subtask`) et le guide de découpage.
-   - Appliquer 1 à 3 labels standardisés (`client`, `server`, `shared-types`, `infra`, `docs`, `bug`, `tech-debt`, `security`, `perf`, `i18n`, `dx`) via `additional_fields`.
+   - Appliquer 1 à 3 labels standardisés (`client`, `backoffice`, `server`, `types`, `email-builder`, `infra`, `docs`, `bug`, `tech-debt`, `security`, `perf`, `i18n`, `dx`) via `additional_fields`.
+   - **Story Points (Fibonacci `1, 2, 3, 5, 8`)** : estimer chaque `Story`, `Tâche` et `Bug` via `additional_fields: '{"customfield_10016": <points>}'` (si `>= 13`, découper ; ne pas estimer `Epic` ni `Subtask`).
 4. **Hiérarchie** :
    - Rattacher une Story/Tâche/Bug à un Epic via `additional_fields: '{"parent": "AMC-XX"}'` à la création, ou `jira_link_to_epic` après coup.
    - Pour une `Subtask`, toujours renseigner `"parent": "AMC-XX"` dans `additional_fields`.
 
 ### Documentation du repo ↔ Tickets Jira (Docs-as-Code)
-Toute la documentation vit dans le dépôt (source de vérité unique pour l'IA), idéalement sous `docs/` (`docs/specs/`, `docs/architecture/`, `docs/adr/`), avec un lien bidirectionnel vers Jira :
+Toute la documentation vit dans le dépôt sous `docs/` (voir le skill `docs` et `docs/README.md`), rédigée en **anglais** avec un lien bidirectionnel vers Jira :
 
-1. **Doc → Jira (frontmatter YAML)** : référencer les clés de tickets en tête du fichier Markdown :
+1. **Doc → Jira (frontmatter YAML unifié)** : référencer les clés de tickets en tête du fichier Markdown :
    ```yaml
    ---
    title: <Document Title>
-   status: draft | active | deprecated
+   type: spec # spec | architecture | adr | runbook
+   status: draft # draft | active | deprecated (ADR: proposed | accepted | superseded)
+   scope: [backoffice, server] # client | backoffice | server | types | email-builder | infra
    jira: [AMC-12, AMC-14]
+   updated: YYYY-MM-DD
    ---
    ```
 2. **Jira → Doc (double ancrage)** : lors de la création ou de l'enrichissement d'un ticket lié à une doc du repo :
@@ -97,7 +102,7 @@ Toute la documentation vit dans le dépôt (source de vérité unique pour l'IA)
 | :--- | :--- | :--- |
 | **1. Démarrage** | Passer le ticket en **`En cours`** (`transition_id: "21"`) et assigner si non assigné (`quentingarcia40@gmail.com`). | Créer branche / worktree `<type>/AMC-<id>-<slug>`. |
 | **2. Ouverture PR** | 1. Ajouter un lien externe via `jira_create_remote_issue_link` (`url`: URL de la PR, `title`: `"PR #<num> — <titre>"`, `relationship`: `"implemented by"`).<br>2. Passer le ticket en **`Revue en cours`** (`transition_id: "31"`).<br>3. Optionnel : ajouter un court commentaire récapitulatif (`jira_add_comment`). | Inclure `AMC-<id>` dans le titre de la PR (`feat(AMC-12): ...`) et `https://junkan.atlassian.net/browse/AMC-<id>` dans la description. |
-| **3. Merge sur `main`** | Vérifier la **Definition of Done** ([templates.md](./references/templates.md#5-definition-of-done-dod)) puis passer en **`Terminé(e)`** (`transition_id: "41"`). | Vérifier le merge / CI avant de clôturer le ticket. |
+| **3. Merge sur `main`** | Vérifier la **Definition of Done** ([templates.md](./references/templates.md#6-definition-of-done-dod)) puis passer en **`Terminé(e)`** (`transition_id: "41"`). | Vérifier le merge / CI avant de clôturer le ticket. |
 
 ## 4. Garde-fous & confirmations
 
