@@ -44,7 +44,8 @@ export const sendContactEmail = async (req: Request, res: Response) => {
 
 export const unsubscribeEmail = async (req: Request, res: Response) => {
   try {
-    const { email } = req.body;
+    const rawEmail = typeof req.body?.email === "string" ? req.body.email : "";
+    const email = rawEmail.toLowerCase().trim();
     if (!email) {
       return res.status(400).json({ error: "Bad request" });
     }
@@ -52,18 +53,27 @@ export const unsubscribeEmail = async (req: Request, res: Response) => {
     const domain = "amcoeur.org";
     const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
 
-    await removeFromMailingList(domain, mailingList, email);
-
+    // Enregistrer la désinscription en base avant OVH pour ne jamais perdre l'opt-out RGPD
     await Unsubscribe.findOneAndUpdate(
-      { email: email.toLowerCase().trim() },
-      { 
-        $set: { 
+      { email },
+      {
+        $set: {
           unsubscribedAt: new Date(),
-          sentToAdmin: false 
-        } 
+          sentToAdmin: false,
+        },
       },
-      { upsert: true }
+      { upsert: true },
     );
+
+    try {
+      await removeFromMailingList(domain, mailingList, email);
+    } catch (ovhErr) {
+      // L'opt-out est déjà persisté en base ; la prochaine synchro/purge nettoiera OVH
+      res.locals.logger.error(
+        `Désinscription enregistrée en base mais échec de suppression OVH pour ${email}`,
+        ovhErr,
+      );
+    }
 
     return res.status(200).send("Email removed");
   } catch (err) {
