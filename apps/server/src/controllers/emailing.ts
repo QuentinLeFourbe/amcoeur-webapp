@@ -10,15 +10,34 @@ import Contact from "../models/contact.js";
 import Unsubscribe from "../models/unsubscribe.js";
 import { generateEmailHtml, generateEmailText } from "../services/emailGeneratorService.js";
 import { processEmailImage } from "../services/imageProcessingService.js";
-import { createSyncJob, getSyncJob, updateSyncJob } from "../services/jobService.js";
+import {
+  acquireSyncLock,
+  createSyncJob,
+  getActiveSyncJobId,
+  getSyncJob,
+  releaseSyncLock,
+  type SyncFailedItem,
+  updateSyncJob,
+} from "../services/jobService.js";
 import {
   addSubscriberToMailingList,
   getMailingListSubscribers,
+  getMailingListSubscribersWithMeta,
+  invalidateMailingListCache,
   removeFromMailingList,
 } from "../services/mailingListService.js";
 import { sendEmail } from "../services/mailService.js";
-import { invalidateCache } from "../services/redisService.js";
 import { logger } from "../utils/logger.js";
+
+const extractErrorMessage = (error: unknown): string => {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  if (typeof error === "string" && error.length > 0) {
+    return error;
+  }
+  return "Erreur inconnue";
+};
 
 
 /**
@@ -119,21 +138,19 @@ export const refreshMailingList = async (_req: Request, res: Response) => {
   try {
     const domain = "amcoeur.org";
     const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
-    const cacheKey = `ml_subscribers_${domain}_${mailingList}`;
 
-    await invalidateCache(cacheKey);
-
-    const [ovhSubscribers, dbUnsubscribesCount, dbContactsCount] = await Promise.all([
-      getMailingListSubscribers(domain, mailingList),
+    const [ovhResult, dbUnsubscribesCount, dbContactsCount] = await Promise.all([
+      getMailingListSubscribersWithMeta(domain, mailingList, { forceRefresh: true }),
       Unsubscribe.countDocuments(),
       Contact.countDocuments(),
     ]);
 
     return res.status(200).json({
       ovh: {
-        count: ovhSubscribers.length,
+        count: ovhResult.subscribers.length,
         name: mailingList,
-        emails: ovhSubscribers,
+        emails: ovhResult.subscribers,
+        fetchedAt: ovhResult.fetchedAt,
       },
       db: {
         contactsCount: dbContactsCount,
@@ -151,7 +168,10 @@ export const refreshMailingList = async (_req: Request, res: Response) => {
  */
 export const removeSubscriber = async (req: Request, res: Response) => {
   try {
-    const email = String(req.params.email || "");
+    const rawEmail = Array.isArray(req.params.email)
+      ? req.params.email[0]
+      : req.params.email;
+    const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
     if (!email) {
       return res.status(400).send("Email manquant");
     }
@@ -162,7 +182,7 @@ export const removeSubscriber = async (req: Request, res: Response) => {
     await removeFromMailingList(domain, mailingList, email);
 
     await Unsubscribe.findOneAndUpdate(
-      { email: email.toLowerCase().trim() },
+      { email },
       { 
         $set: { 
           unsubscribedAt: new Date(),
@@ -232,17 +252,18 @@ export const getMailingListStats = async (_req: Request, res: Response) => {
     const domain = "amcoeur.org";
     const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
 
-    const [ovhSubscribers, dbUnsubscribesCount, dbContactsCount] = await Promise.all([
-      getMailingListSubscribers(domain, mailingList),
+    const [ovhResult, dbUnsubscribesCount, dbContactsCount] = await Promise.all([
+      getMailingListSubscribersWithMeta(domain, mailingList),
       Unsubscribe.countDocuments(),
       Contact.countDocuments(),
     ]);
 
     return res.status(200).json({
       ovh: {
-        count: ovhSubscribers.length,
+        count: ovhResult.subscribers.length,
         name: mailingList,
-        emails: ovhSubscribers,
+        emails: ovhResult.subscribers,
+        fetchedAt: ovhResult.fetchedAt,
       },
       db: {
         contactsCount: dbContactsCount,
@@ -279,6 +300,108 @@ export const getSyncStatus = async (req: Request, res: Response) => {
   }
 };
 
+export interface ExecuteSyncJobParams {
+  jobId: string;
+  domain: string;
+  mailingList: string;
+  toAdd: string[];
+  toRemove: string[];
+}
+
+/**
+ * Exécute le job de synchronisation OVH en arrière-plan :
+ * - Enregistre les erreurs individuelles par email dans failedItems
+ * - Invalide le cache Redis une seule fois en fin de traitement
+ * - Libère systématiquement le verrou de concurrence dans finally
+ */
+export const executeSyncJob = async ({
+  jobId,
+  domain,
+  mailingList,
+  toAdd,
+  toRemove,
+}: ExecuteSyncJobParams): Promise<void> => {
+  const totalActions = toAdd.length + toRemove.length;
+  const failedItems: SyncFailedItem[] = [];
+
+  try {
+    await updateSyncJob(jobId, { status: "processing" });
+    let added = 0;
+    let removed = 0;
+    let errors = 0;
+    let processed = 0;
+
+    for (const email of toAdd) {
+      try {
+        const result = await addSubscriberToMailingList(domain, mailingList, email, {
+          invalidateCache: false,
+        });
+        if (!result.alreadyPresent) {
+          added++;
+        }
+      } catch (error) {
+        const reason = extractErrorMessage(error);
+        logger.error(`Sync error (ADD) for ${email}:`, error);
+        errors++;
+        failedItems.push({ email, action: "add", reason });
+      } finally {
+        processed++;
+        if (processed % 5 === 0 || processed === totalActions) {
+          await updateSyncJob(jobId, { processed, added, removed, errors, failedItems });
+        }
+      }
+    }
+
+    for (const email of toRemove) {
+      try {
+        const result = await removeFromMailingList(domain, mailingList, email, {
+          invalidateCache: false,
+        });
+        if (!result.notFound) {
+          removed++;
+        }
+      } catch (error) {
+        const reason = extractErrorMessage(error);
+        logger.error(`Sync error (REMOVE) for ${email}:`, error);
+        errors++;
+        failedItems.push({ email, action: "remove", reason });
+      } finally {
+        processed++;
+        if (processed % 5 === 0 || processed === totalActions) {
+          await updateSyncJob(jobId, { processed, added, removed, errors, failedItems });
+        }
+      }
+    }
+
+    // Une seule invalidation du cache OVH à la fin du lot si des modifications ont eu lieu
+    if (added > 0 || removed > 0) {
+      await invalidateMailingListCache(domain, mailingList);
+    }
+
+    await updateSyncJob(jobId, {
+      status: "completed",
+      processed,
+      added,
+      errors,
+      removed,
+      failedItems,
+    });
+    logger.info(
+      `Sync job ${jobId} completed: ${added} added, ${removed} removed, ${errors} errors.`,
+    );
+  } catch (err: unknown) {
+    const errorMessage = extractErrorMessage(err);
+    logger.error(`Fatal error in sync job ${jobId}:`, err);
+    await updateSyncJob(jobId, {
+      status: "failed",
+      error: errorMessage,
+      failedItems,
+    });
+  } finally {
+    await releaseSyncLock(jobId);
+  }
+};
+
 /**
  * Synchronize local database with OVH mailing list
  */
@@ -295,7 +418,11 @@ export const syncWithOVH = async (req: Request, res: Response) => {
     const unsubscribes = await Unsubscribe.find().select("email");
     const unsubscribedEmails = new Set(unsubscribes.map(u => u.email.toLowerCase().trim()));
 
-    const currentOVHSubscribers = await getMailingListSubscribers(domain, mailingList);
+    // Lecture fraîche systématique depuis OVH pour ne pas travailler sur un cache périmé
+    const { subscribers: currentOVHSubscribers, fetchedAt } =
+      await getMailingListSubscribersWithMeta(domain, mailingList, {
+        forceRefresh: true,
+      });
     const ovhEmails = new Set(currentOVHSubscribers.map(e => e.toLowerCase().trim()));
 
     const isValidEmail = (email: string) => {
@@ -328,6 +455,7 @@ export const syncWithOVH = async (req: Request, res: Response) => {
     if (dryRun) {
       return res.status(200).json({
         message: "Aperçu de la synchronisation",
+        fetchedAt,
         summary: {
           toAddCount: toAdd.length,
           toRemoveCount: toRemove.length,
@@ -337,56 +465,31 @@ export const syncWithOVH = async (req: Request, res: Response) => {
       });
     }
 
-    const totalActions = toAdd.length + toRemove.length;
     const jobId = uuidv4();
-    await createSyncJob(jobId, totalActions);
+    const lockAcquired = await acquireSyncLock(jobId);
+    if (!lockAcquired) {
+      const activeJobId = await getActiveSyncJobId();
+      return res.status(409).json({
+        message: "Une synchronisation est déjà en cours",
+        activeJobId,
+      });
+    }
 
-    (async () => {
-      try {
-        await updateSyncJob(jobId, { status: "processing" });
-        let added = 0;
-        let removed = 0;
-        let errors = 0;
-        let processed = 0;
+    const totalActions = toAdd.length + toRemove.length;
+    try {
+      await createSyncJob(jobId, totalActions);
+    } catch (err) {
+      await releaseSyncLock(jobId);
+      throw err;
+    }
 
-        for (const contact of toAdd) {
-          try {
-            await addSubscriberToMailingList(domain, mailingList, contact.email);
-            added++;
-          } catch (error) {
-            logger.error(`Sync error (ADD) for ${contact.email}:`, error);
-            errors++;
-          } finally {
-            processed++;
-            if (processed % 5 === 0 || processed === totalActions) {
-              await updateSyncJob(jobId, { processed, added, errors });
-            }
-          }
-        }
-
-        for (const email of toRemove) {
-          try {
-            await removeFromMailingList(domain, mailingList, email);
-            removed++;
-          } catch (error) {
-            logger.error(`Sync error (REMOVE) for ${email}:`, error);
-            errors++;
-          } finally {
-            processed++;
-            if (processed % 5 === 0 || processed === totalActions) {
-              await updateSyncJob(jobId, { processed, added, errors, removed });
-            }
-          }
-        }
-
-        await updateSyncJob(jobId, { status: "completed", processed, added, errors, removed });
-        logger.info(`Sync job ${jobId} completed: ${added} added, ${removed} removed, ${errors} errors.`);
-      } catch (err: unknown) {
-        const error = err as Error;
-        logger.error(`Fatal error in sync job ${jobId}:`, error);
-        await updateSyncJob(jobId, { status: "failed", error: error.message });
-      }
-    })();
+    void executeSyncJob({
+      jobId,
+      domain,
+      mailingList,
+      toAdd: toAdd.map((c) => c.email),
+      toRemove,
+    });
 
     return res.status(202).json({
       message: "Synchronisation lancée en arrière-plan",

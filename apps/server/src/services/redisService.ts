@@ -73,6 +73,55 @@ export const invalidateCache = async (key: string) => {
   }
 };
 
+// Script Lua pour libérer un verrou uniquement si le propriétaire correspond
+const RELEASE_LOCK_SCRIPT = `
+  if redis.call("get", KEYS[1]) == ARGV[1] then
+    return redis.call("del", KEYS[1])
+  else
+    return 0
+  end
+`;
+
+/**
+ * Acquiert un verrou distribué atomique dans Redis (SET NX EX).
+ * Retourne true si le verrou est acquis, false s'il est déjà détenu.
+ */
+export const acquireLock = async (
+  key: string,
+  ownerId: string,
+  ttlInSeconds: number,
+): Promise<boolean> => {
+  const result = await redisClient.set(key, ownerId, {
+    NX: true,
+    EX: ttlInSeconds,
+  });
+  return result === "OK";
+};
+
+/**
+ * Retourne l'identifiant du propriétaire actuel d'un verrou Redis, ou null s'il est libre.
+ */
+export const getLockOwner = async (key: string): Promise<string | null> => {
+  return await redisClient.get(key);
+};
+
+/**
+ * Libère un verrou distribué uniquement s'il appartient bien à ownerId.
+ */
+export const releaseLock = async (
+  key: string,
+  ownerId: string,
+): Promise<void> => {
+  try {
+    await redisClient.eval(RELEASE_LOCK_SCRIPT, {
+      keys: [key],
+      arguments: [ownerId],
+    });
+  } catch (error) {
+    logger.error(`Erreur lors de la libération du verrou Redis (clé: ${key})`, error);
+  }
+};
+
 // --- OAuth transient state (PKCE + nonce + CSRF state) ---
 
 const oauthStateKey = (state: string) => `oauth_state:${state}`;
