@@ -6,5 +6,44 @@
     "OTHER": "Autre",
     "MALE": "Mâle",
     "FEMALE": "Femelle"
+  },
+  "emailing": {
+    "header": {
+      "title": "Emailing",
+      "contactsTitle": "Contacts",
+      "subtitle": "Pilotez votre liste de diffusion OVH, vos contacts locaux et les désinscriptions.",
+      "contactsSubtitle": "Consultez et gérez la base de contacts locale de l'association.",
+      "refresh": "Rafraîchir OVH",
+      "refreshing": "Rafraîchissement...",
+      "refreshError": "Impossible de rafraîchir les données depuis OVH.",
+      "compose": "Composer une campagne",
+      "freshness": {
+        "loading": "Chargement des données OVH...",
+        "justNow": "OVH synchronisé à l'instant",
+        "minutesAgo": "OVH synchronisé il y a {{count}} min",
+        "hoursAgo": "OVH synchronisé il y a {{count}} h",
+        "daysAgo": "OVH synchronisé il y a {{count}} j",
+        "unknown": "Horodatage OVH indisponible"
+      }
+    },
+    "tabs": {
+      "ariaLabel": "Navigation du module Emailing",
+      "overview": "Vue d'ensemble & Synchro",
+      "ovhList": "Liste OVH",
+      "contacts": "Contacts locaux",
+      "unsubscribes": "Désinscriptions"
+    },
+    "ovhPage": {
+      "title": "Abonnés de la liste OVH",
+      "description": "{{count}} abonné(s) actuellement enregistré(s) sur {{list}}.",
+      "exportButton": "Exporter la liste OVH (CSV)",
+      "comingSoon": "L'explorateur complet (tableau paginé, statuts croisés, filtres d'anomalies et actions en lot) sera disponible dans la prochaine étape."
+    },
+    "unsubscribesPage": {
+      "title": "Liste noire des désinscriptions",
+      "description": "{{count}} adresse(s) enregistrée(s) comme désinscrite(s) en base locale.",
+      "exportButton": "Exporter les désinscrits (CSV)",
+      "comingSoon": "La gestion interactive de la liste noire (recherche, détection des réinjections OVH, ajout manuel et réinscription) sera disponible dans la prochaine étape."
+    }
   }
 }
