@@ -1,3 +1,5 @@
+import { UseMutationResult } from "@tanstack/react-query";
+import axios from "axios";
 import { FileDown, FileUp, UploadCloud, Users2 } from "lucide-react";
 import { useRef } from "react";
 
@@ -5,13 +7,18 @@ import { css } from "../../../styled-system/css";
 import Button from "../../global/components/atoms/Button/Button";
 import Card from "../../global/components/atoms/Card/Card";
 import Spinner from "../../global/components/atoms/Spinner/Spinner";
-import { MutationState, SyncJobStatus } from "../types";
+import {
+  ContactImportResponse,
+  isSyncDryRunResponse,
+  SyncJobStatus,
+  SyncResponse,
+} from "../types";
 import { SyncPreview } from "./SyncPreview";
 import { SyncProgress } from "./SyncProgress";
 
 type LocalContactsCardProps = {
-  importMutation: MutationState;
-  syncMutation: MutationState;
+  importMutation: UseMutationResult<ContactImportResponse, Error, File>;
+  syncMutation: UseMutationResult<SyncResponse, Error, boolean>;
   onImport: (file: File) => void;
   onExport: () => void;
   onPrepareSync: () => void;
@@ -21,6 +28,13 @@ type LocalContactsCardProps = {
   showSyncPreview: boolean;
   activeJobId: string | null;
   jobStatus: SyncJobStatus | null;
+};
+
+const getErrorMessage = (error: Error | null, fallback: string): string => {
+  if (axios.isAxiosError(error) && typeof error.response?.data === "string") {
+    return error.response.data;
+  }
+  return error?.message || fallback;
 };
 
 export const LocalContactsCard = ({
@@ -40,11 +54,24 @@ export const LocalContactsCard = ({
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file) onImport(file);
+    if (file) {
+      onImport(file);
+    }
+    // Réinitialise l'input pour autoriser la réimportation du même fichier
+    event.target.value = "";
   };
 
+  const syncSummary = isSyncDryRunResponse(syncMutation.data)
+    ? syncMutation.data.summary
+    : {
+        toAddCount: 0,
+        toRemoveCount: 0,
+        ignoredUnsubscribedCount: 0,
+        alreadyInOvhCount: 0,
+      };
+
   return (
-    <Card 
+    <Card
       title="Base de Contacts Locale"
       description="Gérez votre base de données centrale et exportez-la vers OVH."
       icon={<Users2 size={24} color="#e11d48" />}
@@ -67,10 +94,20 @@ export const LocalContactsCard = ({
             <strong>Importer des contacts</strong>
             <span>Ajoutez des contacts via un fichier CSV ou Excel.</span>
           </div>
-          <input type="file" ref={fileInputRef} onChange={handleFileChange} accept=".csv, .xlsx, .xls" style={{ display: "none" }} />
-          <Button color="secondary" onClick={() => fileInputRef.current?.click()} disabled={importMutation.isLoading}>
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileChange}
+            accept=".csv, .xlsx, .xls"
+            style={{ display: "none" }}
+          />
+          <Button
+            color="secondary"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={importMutation.isPending}
+          >
             <FileUp size={18} className={css({ marginRight: "0.5rem" })} />
-            Importer
+            {importMutation.isPending ? "Import..." : "Importer"}
           </Button>
         </div>
 
@@ -86,47 +123,99 @@ export const LocalContactsCard = ({
         </div>
       </div>
 
-      {importMutation.isLoading && (
+      {importMutation.isPending && (
         <div className={css({ marginTop: "1rem", display: "flex", alignItems: "center", gap: "0.5rem" })}>
-          <Spinner size={20} color="amcoeurRose" inline />
-          <span className={css({ fontSize: "sm", color: "amcoeurRose" })}>Importation en cours...</span>
+          <Spinner size={20} color="#e11d48" inline />
+          <span className={css({ fontSize: "sm", color: "amcoeurRose" })}>
+            Importation en cours...
+          </span>
         </div>
       )}
-      {importMutation.isSuccess && importMutation.data && (
-        <div className={css({ color: "green.400", marginTop: "1rem", fontSize: "sm", fontWeight: "bold" })}>
-          Import réussi : {importMutation.data.summary.added} ajoutés, {importMutation.data.summary.errors} mis à jour.
+
+      {!importMutation.isPending && importMutation.isSuccess && importMutation.data && (
+        <div className={css({ marginTop: "1rem" })}>
+          <div className={css({ color: "green.400", fontSize: "sm", fontWeight: "bold" })}>
+            Import réussi : {importMutation.data.summary.imported} nouveaux,{" "}
+            {importMutation.data.summary.updated} mis à jour.
+          </div>
+          {importMutation.data.summary.errors > 0 && (
+            <div className={css({ color: "orange.400", fontSize: "xs", marginTop: "0.5rem" })}>
+              {importMutation.data.summary.errors} ligne(s) ignorée(s) :
+              <ul
+                className={css({
+                  maxHeight: "150px",
+                  overflowY: "auto",
+                  border: "1px solid",
+                  borderColor: "white/10",
+                  padding: "0.5rem",
+                  borderRadius: "sm",
+                  marginTop: "0.25rem",
+                })}
+              >
+                {importMutation.data.summary.details.map((detail, index) => (
+                  <li key={index}>
+                    {detail.row ? `Ligne ${detail.row}: ` : ""}
+                    {detail.email ? `${detail.email} - ` : ""}
+                    {detail.error}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!importMutation.isPending && importMutation.isError && (
+        <div className={css({ color: "red.400", marginTop: "1rem", fontSize: "sm" })}>
+          Erreur : {getErrorMessage(importMutation.error, "Impossible d'importer le fichier")}
         </div>
       )}
 
       {/* Export to OVH Sub-section */}
       <div className={subSectionStyle}>
         <h3 className={subSectionTitleStyle}>Exportation vers OVH</h3>
-        <p className={cardDescStyle}>Transférez vos contacts locaux vers la mailing list OVH.</p>
-        
+        <p className={cardDescStyle}>
+          Transférez vos contacts locaux vers la mailing list OVH.
+        </p>
+
         {!activeJobId ? (
           <>
             {!showSyncPreview ? (
-              <Button color="success" onClick={onPrepareSync} disabled={syncMutation.isLoading || importMutation.isLoading} bold className={css({ width: "100%", marginTop: "1rem" })}>
+              <Button
+                color="success"
+                onClick={onPrepareSync}
+                disabled={syncMutation.isPending || importMutation.isPending}
+                bold
+                className={css({ width: "100%", marginTop: "1rem" })}
+              >
                 <UploadCloud size={18} className={css({ marginRight: "0.5rem" })} />
                 1. Préparer l'export vers OVH
               </Button>
             ) : (
-              <SyncPreview 
-                summary={syncMutation.data?.summary || { toAddCount: 0, toRemoveCount: 0, ignoredUnsubscribedCount: 0, alreadyInOvhCount: 0 }} 
-                onLaunch={onLaunchSync} 
-                onCancel={onCancelSync} 
-                isLoading={syncMutation.isLoading} 
+              <SyncPreview
+                summary={syncSummary}
+                onLaunch={onLaunchSync}
+                onCancel={onCancelSync}
+                isLoading={syncMutation.isPending}
               />
             )}
           </>
         ) : (
           <SyncProgress jobStatus={jobStatus} onClose={onCloseSyncStatus} />
         )}
-        
-        {syncMutation.isLoading && !activeJobId && (
+
+        {syncMutation.isPending && !activeJobId && (
           <div className={css({ marginTop: "1rem", display: "flex", alignItems: "center", gap: "0.5rem" })}>
             <Spinner size={20} color="#e11d48" inline />
-            <span className={css({ fontSize: "sm", color: "amcoeurRose" })}>Traitement en cours...</span>
+            <span className={css({ fontSize: "sm", color: "amcoeurRose" })}>
+              Traitement en cours...
+            </span>
+          </div>
+        )}
+
+        {!syncMutation.isPending && syncMutation.isError && !activeJobId && (
+          <div className={css({ color: "red.400", marginTop: "1rem", fontSize: "xs" })}>
+            Erreur : {getErrorMessage(syncMutation.error, "Erreur lors de la synchronisation")}
           </div>
         )}
       </div>
@@ -157,7 +246,7 @@ const actionItemStyle = css({
   transition: "background 0.2s",
   "&:hover": {
     backgroundColor: "rgba(255,255,255,0.05)",
-  }
+  },
 });
 
 const actionInfoStyle = css({
@@ -171,7 +260,7 @@ const actionInfoStyle = css({
   "& span": {
     fontSize: "xs",
     color: "rgba(255,255,255,0.3)",
-  }
+  },
 });
 
 const subSectionStyle = css({

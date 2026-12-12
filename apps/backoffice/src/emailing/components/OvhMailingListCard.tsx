@@ -1,14 +1,15 @@
+import { UseMutationResult } from "@tanstack/react-query";
 import { Edit3, FileDown, RefreshCw, Search, Trash2, UploadCloud } from "lucide-react";
 
 import { css } from "../../../styled-system/css";
 import Button from "../../global/components/atoms/Button/Button";
 import Card from "../../global/components/atoms/Card/Card";
 import Input from "../../global/components/atoms/Input/Input";
-import { MutationState } from "../types";
+import { MailingListStatsResponse } from "../types";
 
 type OvhMailingListCardProps = {
-  refreshMutation: MutationState;
-  removeMutation: MutationState;
+  refreshMutation: UseMutationResult<MailingListStatsResponse, Error, void>;
+  removeMutation: UseMutationResult<string, Error, string>;
   emailToRemove: string | null;
   onRefresh: () => void;
   onExportOVH: () => void;
@@ -54,8 +55,19 @@ export const OvhMailingListCard = ({
             <strong>Rafraîchir les données</strong>
             <span>Mettre à jour les statistiques depuis OVH.</span>
           </div>
-          <Button color="secondary" onClick={onRefresh} disabled={refreshMutation.isLoading}>
-            <RefreshCw size={18} className={refreshMutation.isLoading ? css({ animation: "spin 1s linear infinite" }) : undefined} />
+          <Button
+            color="secondary"
+            onClick={onRefresh}
+            disabled={refreshMutation.isPending}
+          >
+            <RefreshCw
+              size={18}
+              className={
+                refreshMutation.isPending
+                  ? css({ animation: "spin 1s linear infinite" })
+                  : undefined
+              }
+            />
           </Button>
         </div>
 
@@ -80,41 +92,85 @@ export const OvhMailingListCard = ({
         </div>
       </div>
 
+      {refreshMutation.isError && !refreshMutation.isPending && (
+        <div className={css({ color: "red.400", fontSize: "xs", marginTop: "0.75rem" })}>
+          Erreur lors du rafraîchissement des données OVH.
+        </div>
+      )}
+
       <div className={subSectionStyle}>
         <h3 className={subSectionTitleStyle}>Vérifier un abonné</h3>
-        <p className={cardDescStyle}>Recherchez si un email spécifique est présent sur la liste OVH.</p>
-        
+        <p className={cardDescStyle}>
+          Recherchez si un email spécifique est présent sur la liste OVH.
+        </p>
+
         <div className={css({ position: "relative", marginTop: "1rem" })}>
           <Input
             placeholder="Ex: contact@exemple.fr"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.currentTarget.value)}
           />
-          <div className={searchIconStyle}><Search size={18} /></div>
+          <div className={searchIconStyle}>
+            <Search size={18} />
+          </div>
         </div>
 
-        {removeMutation.isLoading && (
-          <div className={css({ color: "amcoeurRose", fontSize: "xs", marginTop: "1rem", display: "flex", alignItems: "center", gap: "0.5rem", fontWeight: "bold" })}>
-            <div className={css({ animation: "spin 1s linear infinite", display: "flex" })}><RefreshCw size={14} /></div>
+        {removeMutation.isPending && (
+          <div
+            className={css({
+              color: "amcoeurRose",
+              fontSize: "xs",
+              marginTop: "1rem",
+              display: "flex",
+              alignItems: "center",
+              gap: "0.5rem",
+              fontWeight: "bold",
+            })}
+          >
+            <div className={css({ animation: "spin 1s linear infinite", display: "flex" })}>
+              <RefreshCw size={14} />
+            </div>
             <span>Suppression de {emailToRemove} en cours...</span>
           </div>
         )}
 
-        {removeMutation.isSuccess && !removeMutation.isLoading && (
+        {removeMutation.isSuccess && !removeMutation.isPending && (
           <div className={css({ color: "green.400", fontSize: "xs", marginTop: "1rem", fontWeight: "bold" })}>
             L'abonné a été retiré d'OVH et marqué comme désinscrit.
           </div>
         )}
 
+        {removeMutation.isError && !removeMutation.isPending && (
+          <div className={css({ color: "red.400", fontSize: "xs", marginTop: "1rem" })}>
+            Erreur lors de la suppression de l'abonné sur OVH.
+          </div>
+        )}
+
         {searchQuery && (
           <div className={resultsWrapperStyle}>
-            <div className={resultsHeaderStyle}>{filteredEmails.length} résultat(s) sur OVH</div>
+            <div className={resultsHeaderStyle}>
+              {filteredEmails.length} résultat(s) sur OVH
+            </div>
             <div className={resultsListStyle}>
               {filteredEmails.length > 0 ? (
-                filteredEmails.map((email: string) => (
+                filteredEmails.map((email) => (
                   <div key={email} className={resultItemStyle}>
-                    <span className={css({ flex: 1, overflow: "hidden", textOverflow: "ellipsis", fontSize: "sm" })}>{email}</span>
-                    <button onClick={() => onRemoveSubscriber(email)} className={removeButtonStyle} title="Supprimer d'OVH">
+                    <span
+                      className={css({
+                        flex: 1,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        fontSize: "sm",
+                      })}
+                    >
+                      {email}
+                    </span>
+                    <button
+                      onClick={() => onRemoveSubscriber(email)}
+                      className={removeButtonStyle}
+                      title="Supprimer d'OVH"
+                      disabled={removeMutation.isPending}
+                    >
                       <Trash2 size={16} />
                     </button>
                   </div>
@@ -153,7 +209,7 @@ const actionItemStyle = css({
   transition: "background 0.2s",
   "&:hover": {
     backgroundColor: "rgba(255,255,255,0.05)",
-  }
+  },
 });
 
 const actionInfoStyle = css({
@@ -167,7 +223,7 @@ const actionInfoStyle = css({
   "& span": {
     fontSize: "xs",
     color: "rgba(255,255,255,0.3)",
-  }
+  },
 });
 
 const subSectionStyle = css({
@@ -223,7 +279,7 @@ const resultItemStyle = css({
   color: "white",
   borderBottom: "1px solid rgba(255, 255, 255, 0.02)",
   "&:last-child": { borderBottom: "none" },
-  "&:hover": { backgroundColor: "rgba(225, 29, 72, 0.05)" }
+  "&:hover": { backgroundColor: "rgba(225, 29, 72, 0.05)" },
 });
 
 const removeButtonStyle = css({
@@ -234,7 +290,8 @@ const removeButtonStyle = css({
   padding: "4px",
   borderRadius: "4px",
   transition: "all 0.2s",
-  "&:hover": { color: "#f87171", backgroundColor: "rgba(239, 68, 68, 0.1)" }
+  "&:hover": { color: "#f87171", backgroundColor: "rgba(239, 68, 68, 0.1)" },
+  "&:disabled": { opacity: 0.4, cursor: "not-allowed" },
 });
 
 const noResultStyle = css({

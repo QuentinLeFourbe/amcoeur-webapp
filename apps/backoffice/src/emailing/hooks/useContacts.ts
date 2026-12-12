@@ -1,20 +1,25 @@
 import { Contact, EmailCampaignDto } from "@amcoeur/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 
-import { 
-  createContact, 
-  deleteContact, 
-  getContacts, 
-  getMailingListStats, 
+import {
+  createContact,
+  deleteContact,
+  getContacts,
+  getMailingListStats,
   getSyncStatus,
-  importContacts, 
-  refreshMailingList, 
-  removeSubscriber, 
-  sendEmailCampaign, 
-  syncWithOVH 
+  importContacts,
+  refreshMailingList,
+  removeSubscriber,
+  sendEmailCampaign,
+  syncWithOVH,
 } from "../api/contact";
 
-export const useGetContacts = (page: number, limit: number, search: string = "") => {
+export const useGetContacts = (
+  page: number,
+  limit: number,
+  search = "",
+) => {
   return useQuery({
     queryKey: ["contacts", page, limit, search],
     queryFn: () => getContacts(page, limit, search),
@@ -26,7 +31,8 @@ export const useCreateContact = () => {
   return useMutation({
     mutationFn: (contactData: Partial<Contact>) => createContact(contactData),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["contacts"] });
+      void queryClient.invalidateQueries({ queryKey: ["contacts"] });
+      void queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
     },
   });
 };
@@ -36,7 +42,8 @@ export const useDeleteContact = () => {
   return useMutation({
     mutationFn: (id: string) => deleteContact(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["contacts"] });
+      void queryClient.invalidateQueries({ queryKey: ["contacts"] });
+      void queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
     },
   });
 };
@@ -51,7 +58,7 @@ export const useGetMailingListStats = () => {
 export const useRefreshMailingList = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: refreshMailingList,
+    mutationFn: () => refreshMailingList(),
     onSuccess: (data) => {
       queryClient.setQueryData(["mailing-list-stats"], data);
     },
@@ -59,39 +66,52 @@ export const useRefreshMailingList = () => {
 };
 
 export const useSyncWithOVH = () => {
-  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (dryRun: boolean = false) => syncWithOVH(dryRun),
-    onSuccess: (_data, variables) => {
-      // Only invalidate if it was not a dry run
-      if (variables === false) {
-        queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
-      }
-    },
+    mutationFn: (dryRun: boolean) => syncWithOVH(dryRun),
   });
 };
 
 export const useSyncStatus = (jobId: string | null) => {
-  return useQuery({
+  const queryClient = useQueryClient();
+  const invalidatedJobRef = useRef<string | null>(null);
+
+  const query = useQuery({
     queryKey: ["sync-status", jobId],
     queryFn: () => getSyncStatus(jobId!),
     enabled: !!jobId,
-    refetchInterval: (data) => {
-      if (data?.state?.data?.status === "completed" || data?.state?.data?.status === "failed") {
+    retry: false,
+    refetchInterval: (q) => {
+      const status = q.state.data?.status;
+      if (status === "completed" || status === "failed" || q.state.status === "error") {
         return false;
       }
       return 2000;
     },
   });
+
+  // Rafraîchit automatiquement les statistiques dès que le job de synchro se termine
+  useEffect(() => {
+    if (
+      jobId &&
+      query.data?.status === "completed" &&
+      invalidatedJobRef.current !== jobId
+    ) {
+      invalidatedJobRef.current = jobId;
+      void queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
+      void queryClient.invalidateQueries({ queryKey: ["contacts"] });
+    }
+  }, [jobId, query.data?.status, queryClient]);
+
+  return query;
 };
 
 export const useImportContacts = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: importContacts,
+    mutationFn: (file: File) => importContacts(file),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["contacts"] });
-      queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
+      void queryClient.invalidateQueries({ queryKey: ["contacts"] });
+      void queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
     },
   });
 };
@@ -99,9 +119,9 @@ export const useImportContacts = () => {
 export const useRemoveSubscriber = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: removeSubscriber,
+    mutationFn: (email: string) => removeSubscriber(email),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
+      void queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
     },
   });
 };

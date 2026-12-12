@@ -1,13 +1,15 @@
 import { UserRole } from "@amcoeur/types";
-import { 
-  ClipboardList, 
-  FileText, 
-  Heart, 
-  LayoutDashboard, 
+import {
+  BookUser,
+  ClipboardList,
+  FileText,
+  Heart,
+  LayoutDashboard,
   LogOut,
-  Mail, 
+  Mail,
   Menu,
-  Users} from "lucide-react";
+  Users,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { useMediaQuery } from "usehooks-ts";
@@ -37,6 +39,11 @@ function Sidebar({ isUserInactive = true, logout }: SidebarProps) {
   if (isUserInactive || !currentUser) return null;
 
   const isAdmin = checkUserPermissions(currentUser, [UserRole.ADMIN]);
+  const hasEmailingAccess =
+    isAdmin || checkUserPermissions(currentUser, [UserRole.EMAILING_MANAGER]);
+  const hasContactsOnlyAccess =
+    !hasEmailingAccess &&
+    checkUserPermissions(currentUser, [UserRole.CONTACT_MANAGER]);
 
   const links = [
     { name: "Tableau de bord", href: "/", icon: <LayoutDashboard size={20} />, show: true },
@@ -62,7 +69,13 @@ function Sidebar({ isUserInactive = true, logout }: SidebarProps) {
       name: "Emailing", 
       href: "/emailing", 
       icon: <Mail size={20} />, 
-      show: isAdmin || checkUserPermissions(currentUser, [UserRole.EMAILING_MANAGER]) 
+      show: hasEmailingAccess 
+    },
+    {
+      name: "Contacts",
+      href: "/emailing/contacts",
+      icon: <BookUser size={20} />,
+      show: hasContactsOnlyAccess,
     },
     { 
       name: "Utilisateurs", 
