@@ -1,4 +1,4 @@
 import { z } from "zod";
 
-// Disable Zod v4 JIT codegen (new Function) to comply with strict CSP without 'unsafe-eval'
+// Désactive la génération JIT de Zod v4 (new Function) pour respecter la CSP stricte sans 'unsafe-eval'
 z.config({ jitless: true });
