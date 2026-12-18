@@ -5,13 +5,22 @@ import { BlockText } from './blocks/BlockText';
 import { BlockImage } from './blocks/BlockImage';
 import { EmailPayload } from './types';
 
-// On utilise un import dynamique ou un require conditionnel pour éviter de charger @react-email/render dans le navigateur
-// car il dépend de modules Node.js (fs, path, etc.) via la librairie 'juice'.
-let renderFn: any = null;
+type RenderOptions = {
+  plainText?: boolean;
+};
 
-async function getRenderFn() {
+type RenderFn = (
+  node: React.ReactNode,
+  options?: RenderOptions,
+) => Promise<string>;
+
+// Use dynamic import to avoid loading @react-email/render in the browser,
+// as it depends on Node.js modules (fs, path, etc.).
+let renderFn: RenderFn | null = null;
+
+async function getRenderFn(): Promise<RenderFn> {
   if (renderFn) return renderFn;
-  
+
   if (typeof window === 'undefined') {
     // Node.js environment
     try {
@@ -22,9 +31,7 @@ async function getRenderFn() {
       throw new Error('Server-side email rendering is unavailable: @react-email/render could not be loaded.');
     }
   } else {
-    // Browser environment - we don't have a perfect equivalent of 'render' (with CSS inlining)
-    // but we can use a placeholder or the raw React tree.
-    // For now, we return a function that just says it's not supported or returns null.
+    // Browser environment: HTML rendering with CSS inlining is server-only
     renderFn = () => {
       throw new Error('renderEmailHtml is not directly supported in the browser due to Node.js dependencies. Use EmailRenderer component directly.');
     };

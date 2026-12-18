@@ -9,7 +9,7 @@ import {
   importContacts,
   updateContact,
 } from "../controllers/contact.js";
-import upload from "../middlewares/files.js";
+import { contactImportUpload } from "../middlewares/files.js";
 import { requiresPermission } from "../middlewares/login.js";
 
 const router = Router();
@@ -25,7 +25,7 @@ router.get("/export", requireContactsOrEmailingAccess, exportContacts);
 router.post(
   "/import",
   requireContactsOrEmailingAccess,
-  upload.single("file"),
+  contactImportUpload.single("file"),
   importContacts,
 );
 router.patch("/:id", requireContactsOrEmailingAccess, updateContact);

@@ -13,19 +13,19 @@ export enum ImageAspectRatio {
   AUTO = "auto",
 }
 
-// Bloc Titre
+// Title block
 export const emailTitleBlockSchema = z.object({
   type: z.literal(EmailBlockType.TITLE),
-  content: z.string().min(1, "Le titre est obligatoire"),
+  content: z.string().trim().min(1, "Le titre est obligatoire"),
 });
 
-// Bloc Texte (Markdown)
+// Text block (Markdown)
 export const emailTextBlockSchema = z.object({
   type: z.literal(EmailBlockType.TEXT),
-  content: z.string().min(1, "Le contenu est obligatoire"),
+  content: z.string().trim().min(1, "Le contenu est obligatoire"),
 });
 
-// Bloc Image (1 à 3 images)
+// Image block (1 to 3 images)
 export const emailImageBlockSchema = z.object({
   type: z.literal(EmailBlockType.IMAGE),
   images: z.array(z.object({
@@ -33,21 +33,23 @@ export const emailImageBlockSchema = z.object({
     file: z.instanceof(File).optional(),
     aspectRatio: z.nativeEnum(ImageAspectRatio).default(ImageAspectRatio.AUTO),
     maxHeight: z.number().optional().default(300),
-    caption: z.string().optional(), // Nouveau : Légende de l'image
+    caption: z.string().optional(),
   })).min(1, "Au moins une image est requise").max(3, "Maximum 3 images par bloc"),
 });
 
-// Union des blocs
+// Discriminated union of email blocks
 export const emailBlockSchema = z.discriminatedUnion("type", [
   emailTitleBlockSchema,
   emailTextBlockSchema,
   emailImageBlockSchema,
 ]);
 
-// DTO de la Campagne
+// Email campaign DTO
 export const emailCampaignSchema = z.object({
-  subject: z.string().min(1, "L'objet du mail est obligatoire"),
-  targetEmail: z.string().email().optional(),
+  subject: z.string().trim().min(1, "L'objet du mail est obligatoire"),
+  targetEmail: z
+    .union([z.literal(""), z.string().trim().email("Adresse email invalide")])
+    .optional(),
   blocks: z.array(emailBlockSchema).min(1, "Le mail doit contenir au moins un bloc"),
 });
 

@@ -23,5 +23,13 @@
     "DOG": "Chien",
     "HORSE": "Cheval",
     "OTHER": "Autre"
+  },
+  "unsubscribe": {
+    "title": "Entrez votre email pour vous désinscrire de notre liste de diffusion",
+    "emailPlaceholder": "Email",
+    "submit": "Me désinscrire",
+    "submitting": "Désinscription en cours...",
+    "confirmation": "Votre désinscription a bien été prise en compte",
+    "errorGeneric": "Une erreur est survenue lors de votre désinscription. Veuillez réessayer ou nous contacter."
   }
 }

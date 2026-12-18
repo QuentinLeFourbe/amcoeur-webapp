@@ -153,8 +153,7 @@ function CreateCampaign() {
             <div className={previewScrollContainerStyle}>
               <EmailPreviewFrame 
                 payload={emailPayload} 
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                baseUrl={(import.meta as any).env?.VITE_API_URL || (window.location.hostname === 'localhost' ? 'http://localhost:3000' : `${window.location.origin}/api`)} 
+                baseUrl={import.meta.env.VITE_API_URL || (window.location.hostname === 'localhost' ? 'http://localhost:3000' : `${window.location.origin}/api`)} 
               />
             </div>
           </div>

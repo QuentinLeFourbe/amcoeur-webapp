@@ -10,6 +10,7 @@ import multer from "multer";
 import path, { dirname } from "path";
 import { fileURLToPath } from "url";
 
+import { FileUploadValidationError } from "./middlewares/files.js";
 import { getRequestLogger } from "./middlewares/logger.js";
 import { metricsMiddleware } from "./middlewares/metrics.js";
 import adoptionsRoutes from "./routes/adoption.js";
@@ -109,6 +110,10 @@ app.use("/stats", metricsRoutes);
 
 // Error handling middleware
 app.use((err: Error, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (err instanceof FileUploadValidationError) {
+    return res.status(err.statusCode).json({ message: err.message });
+  }
+
   if (err instanceof multer.MulterError) {
     if (err.code === "LIMIT_FILE_SIZE") {
       return res.status(400).send("Le fichier est trop volumineux (max 10Mo)");
