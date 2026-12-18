@@ -1774,4 +1774,52 @@ describe("emailing controller", () => {
       });
     });
   });
+
+  describe("accented / non-ASCII email handling (AMC-39)", () => {
+    it("excludes accented local emails from pendingToOvhCount and places them in invalidLocalContacts", () => {
+      const audit = computeOvhHealthAudit({
+        ovhSubscribers: [],
+        contactEmails: ["valid@example.com", "mylène.dori2@orange.fr"],
+        unsubscribedEmails: [],
+        fetchedAt: "2026-12-18T22:00:00.000Z",
+      });
+
+      expect(audit.pendingToOvhCount).toBe(1);
+
+      const preview = computeSyncPlan({
+        ovhSubscribers: [],
+        contactEmails: ["valid@example.com", "mylène.dori2@orange.fr"],
+        unsubscribedEmails: [],
+      });
+
+      expect(preview.buckets.toAdd).toEqual(["valid@example.com"]);
+      expect(preview.buckets.invalidLocalContacts).toEqual([
+        "mylène.dori2@orange.fr",
+      ]);
+      expect(preview.summary.invalidLocalContactsCount).toBe(1);
+    });
+
+    it("allows blacklisting legacy accented emails via addUnsubscribe without 400", async () => {
+      vi.mocked(Unsubscribe.findOne).mockResolvedValue(null as never);
+      vi.mocked(Unsubscribe.findOneAndUpdate).mockResolvedValue({} as never);
+      vi.mocked(mailingListService.removeFromMailingList).mockResolvedValue({
+        notFound: true,
+      });
+
+      const req = {
+        body: { email: "mylène.dori2@orange.fr" },
+      } as unknown as Request;
+      const res = createMockResponse();
+
+      await addUnsubscribe(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(201);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: "mylène.dori2@orange.fr",
+          alreadyUnsubscribed: false,
+        }),
+      );
+    });
+  });
 });

@@ -7,7 +7,11 @@ import type {
   EnrichedContact,
   PaginatedContactsResponse,
 } from "@amcoeur/types";
-import { updateContactSchema } from "@amcoeur/types";
+import {
+  hasNonAsciiCharacters,
+  isDeliverableEmail,
+  updateContactSchema,
+} from "@amcoeur/types";
 import type { Request, Response } from "express";
 import Papa from "papaparse";
 import XLSX from "xlsx";
@@ -34,7 +38,8 @@ export const normalizeContactStatusFilter = (
   if (
     value === "subscribed_ovh" ||
     value === "pending_sync" ||
-    value === "unsubscribed"
+    value === "unsubscribed" ||
+    value === "invalid_email"
   ) {
     return value;
   }
@@ -56,14 +61,16 @@ export const computeContactMailingStatus = (
   if (ovhSet.has(normalized)) {
     return "subscribed_ovh";
   }
+  if (!isDeliverableEmail(normalized)) {
+    return "invalid_email";
+  }
   return "pending_sync";
 };
 
-// Simple email format validation (must contain @ and a domain extension)
-const isValidEmail = (email: string) => {
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-  return emailRegex.test(email);
-};
+const getInvalidEmailMessage = (email: string): string =>
+  hasNonAsciiCharacters(email)
+    ? "Les accents ne sont pas autorisés dans les adresses email (ex: exemple@domaine.com)"
+    : "Format d'email invalide (ex: exemple@domaine.com)";
 
 /**
  * Strips a leading UTF-8 BOM (`\uFEFF`) commonly emitted by Excel CSV exports.
@@ -238,6 +245,7 @@ export const getContacts = async (req: Request, res: Response) => {
       subscribed_ovh: 0,
       pending_sync: 0,
       unsubscribed: 0,
+      invalid_email: 0,
     };
 
     const enriched: EnrichedContact[] = contacts.map((doc) => {
@@ -299,17 +307,18 @@ export const createContact = async (req: Request, res: Response) => {
       return res.status(400).send("L'email est obligatoire");
     }
 
-    if (!isValidEmail(email.toLowerCase().trim())) {
-      return res.status(400).send("Le format de l'email est invalide (ex: exemple@domaine.com)");
+    const normalizedEmail = email.toLowerCase().trim();
+    if (!isDeliverableEmail(normalizedEmail)) {
+      return res.status(400).send(getInvalidEmailMessage(normalizedEmail));
     }
 
-    const existing = await Contact.findOne({ email: email.toLowerCase().trim() });
+    const existing = await Contact.findOne({ email: normalizedEmail });
     if (existing) {
       return res.status(400).send("Un contact avec cet email existe déjà");
     }
 
     const contact = new Contact({
-      email: email.toLowerCase().trim(),
+      email: normalizedEmail,
       firstName,
       lastName,
       phone,
@@ -354,10 +363,8 @@ export const updateContact = async (req: Request, res: Response) => {
 
     if (email !== undefined) {
       const normalizedEmail = normalizeEmail(email);
-      if (!isValidEmail(normalizedEmail)) {
-        return res
-          .status(400)
-          .send("Le format de l'email est invalide (ex: exemple@domaine.com)");
+      if (!isDeliverableEmail(normalizedEmail)) {
+        return res.status(400).send(getInvalidEmailMessage(normalizedEmail));
       }
       const duplicate = await Contact.findOne({
         email: normalizedEmail,
@@ -498,12 +505,12 @@ export const importContacts = async (req: Request, res: Response) => {
         // Force string conversion to avoid .toLowerCase() errors on numeric cells
         normalizedEmail = String(rawEmail).toLowerCase().trim();
 
-        if (!normalizedEmail || !isValidEmail(normalizedEmail)) {
+        if (!normalizedEmail || !isDeliverableEmail(normalizedEmail)) {
           summary.errors++;
           summary.details.push({
             row: rowNumber,
             email: normalizedEmail,
-            error: "Format d'email invalide (ex: exemple@domaine.com)",
+            error: getInvalidEmailMessage(normalizedEmail),
           });
           continue;
         }

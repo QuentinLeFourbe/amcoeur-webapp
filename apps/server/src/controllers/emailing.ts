@@ -34,6 +34,7 @@ import {
   bulkRemoveOvhSubscribersSchema,
   EmailBlockType,
   emailCampaignSchema,
+  isDeliverableEmail,
   repatriateOvhSubscribersSchema,
   syncOptionsSchema,
 } from "@amcoeur/types";
@@ -77,11 +78,9 @@ import {
 } from "../services/storageService.js";
 import { logger } from "../utils/logger.js";
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
 const normalizeEmail = (email: string): string => email.toLowerCase().trim();
 
-const isValidEmail = (email: string): boolean => EMAIL_REGEX.test(email);
+const isValidEmail = (email: string): boolean => isDeliverableEmail(email);
 
 const extractErrorMessage = (error: unknown): string => {
   if (error instanceof Error && error.message) {

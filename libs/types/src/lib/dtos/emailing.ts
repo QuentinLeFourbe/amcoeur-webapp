@@ -153,8 +153,45 @@ export interface PaginatedUnsubscribesResponse {
   };
 }
 
+const DELIVERABLE_EMAIL_SCHEMA = z.string().trim().email();
+const PERMISSIVE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/**
+ * Returns true when the value contains non-ASCII or control characters (e.g. accented letters).
+ */
+export const hasNonAsciiCharacters = (value: string): boolean => {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code > 0x7e) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * Validates that an email address is strict ASCII and deliverable to OVH / standard mail providers.
+ */
+export const isDeliverableEmail = (email: string): boolean => {
+  const normalized = email.trim();
+  if (!normalized || hasNonAsciiCharacters(normalized)) {
+    return false;
+  }
+  return DELIVERABLE_EMAIL_SCHEMA.safeParse(normalized).success;
+};
+
+/**
+ * Permissive check for unsubscribe/cleanup actions so legacy accented emails
+ * already stored in MongoDB or OVH can always be blacklisted or removed.
+ */
+export const isPermissiveEmail = (email: string): boolean =>
+  PERMISSIVE_EMAIL_REGEX.test(email.trim());
+
 export const addUnsubscribeSchema = z.object({
-  email: z.string().trim().email("Format d'email invalide"),
+  email: z
+    .string()
+    .trim()
+    .refine(isPermissiveEmail, "Format d'email invalide"),
 });
 
 export type AddUnsubscribeRequest = z.input<typeof addUnsubscribeSchema>;
@@ -243,7 +280,8 @@ export interface SyncJobStatus {
 export type ContactMailingStatus =
   | "subscribed_ovh"
   | "pending_sync"
-  | "unsubscribed";
+  | "unsubscribed"
+  | "invalid_email";
 
 export type ContactMailingStatusFilter = "all" | ContactMailingStatus;
 
@@ -256,6 +294,7 @@ export interface ContactMailingStatusCounts {
   subscribed_ovh: number;
   pending_sync: number;
   unsubscribed: number;
+  invalid_email: number;
 }
 
 export interface PaginatedContactsResponse {

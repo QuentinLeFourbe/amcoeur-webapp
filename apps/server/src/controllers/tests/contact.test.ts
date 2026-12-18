@@ -327,12 +327,20 @@ describe("contact CSV import helpers & controller", () => {
           new Set(["a@example.com"]),
         ),
       ).toBe("unsubscribed");
+      expect(
+        computeContactMailingStatus(
+          "mylène.dori2@orange.fr",
+          new Set(),
+          new Set(),
+        ),
+      ).toBe("invalid_email");
 
       vi.mocked(Contact.find).mockReturnValue({
         sort: vi.fn().mockResolvedValue([
           { _id: "1", email: "ovh@example.com", firstName: "Alice" },
           { _id: "2", email: "pending@example.com", firstName: "Bob" },
           { _id: "3", email: "unsub@example.com", firstName: "Claire" },
+          { _id: "4", email: "mylène.dori2@orange.fr", firstName: "Mylène" },
         ]),
       } as never);
       vi.mocked(Unsubscribe.find).mockReturnValue({
@@ -361,13 +369,93 @@ describe("contact CSV import helpers & controller", () => {
           },
         ],
         counts: {
-          all: 3,
+          all: 4,
           subscribed_ovh: 1,
           pending_sync: 1,
           unsubscribed: 1,
+          invalid_email: 1,
         },
         ovhStatusAvailable: true,
         pagination: { total: 1, page: 1, limit: 20, pages: 1 },
+      });
+    });
+
+    it("filters local contacts by invalid_email status", async () => {
+      vi.mocked(Contact.find).mockReturnValue({
+        sort: vi.fn().mockResolvedValue([
+          { _id: "1", email: "valid@example.com" },
+          { _id: "2", email: "mylène.dori2@orange.fr" },
+        ]),
+      } as never);
+      vi.mocked(Unsubscribe.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([]),
+      } as never);
+      vi.mocked(mailingListService.getMailingListSubscribers).mockResolvedValue([]);
+
+      const req = {
+        query: { page: "1", limit: "20", status: "invalid_email" },
+      } as unknown as Request;
+      const res = createMockResponse();
+
+      await getContacts(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({
+              email: "mylène.dori2@orange.fr",
+              mailingStatus: "invalid_email",
+            }),
+          ],
+          counts: {
+            all: 2,
+            subscribed_ovh: 0,
+            pending_sync: 1,
+            unsubscribed: 0,
+            invalid_email: 1,
+          },
+        }),
+      );
+    });
+
+    it("rejects accented emails during CSV import with an explicit accent error message", async () => {
+      const csv = "email;nom\nmylène.dori2@orange.fr;Dori\nvalid@example.com;Ok\n";
+      vi.mocked(Contact.findOneAndUpdate).mockResolvedValue({
+        lastErrorObject: { updatedExisting: false },
+      } as never);
+      vi.mocked(Unsubscribe.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([]),
+      } as never);
+
+      const req = {
+        file: {
+          originalname: "contacts.csv",
+          buffer: Buffer.from(csv, "utf8"),
+        },
+      } as unknown as Request;
+      const res = createMockResponse();
+
+      await importContacts(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({
+        message: "Importation terminée",
+        summary: {
+          imported: 1,
+          updated: 0,
+          errors: 1,
+          blacklistedCount: 0,
+          blacklistedEmails: [],
+          details: [
+            {
+              row: 2,
+              email: "mylène.dori2@orange.fr",
+              error:
+                "Les accents ne sont pas autorisés dans les adresses email (ex: exemple@domaine.com)",
+            },
+          ],
+        },
       });
     });
 
