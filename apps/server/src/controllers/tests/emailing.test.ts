@@ -100,6 +100,7 @@ vi.mock("../../services/emailGeneratorService.js", () => ({
 }));
 
 vi.mock("../../services/imageProcessingService.js", () => ({
+  DEFAULT_EMAIL_IMAGE_TARGET_WIDTH: 1200,
   processEmailImage: vi.fn(),
 }));
 
@@ -1446,6 +1447,10 @@ describe("emailing controller", () => {
       await sendCampaign(req, res);
 
       expect(res.status).toHaveBeenCalledWith(500);
+      expect(imageProcessingService.processEmailImage).toHaveBeenCalledWith(
+        expect.objectContaining({ originalname: "one.jpg" }),
+        1200,
+      );
       expect(storageService.deleteStoredImage).toHaveBeenCalledWith(
         "processed_email_orphan.jpg",
       );
@@ -1506,6 +1511,10 @@ describe("emailing controller", () => {
 
       expect(res.status).toHaveBeenCalledWith(200);
       expect(imageProcessingService.processEmailImage).toHaveBeenCalledTimes(1);
+      expect(imageProcessingService.processEmailImage).toHaveBeenCalledWith(
+        expect.objectContaining({ originalname: "new.jpg" }),
+        600,
+      );
       expect(emailGeneratorService.generateEmailHtml).toHaveBeenCalledWith(
         [
           { type: EmailBlockType.TITLE, content: "Bonjour" },
