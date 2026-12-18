@@ -47,6 +47,14 @@ export const generateEmailHtml = async (
               showZoomHint: img.showZoomHint,
             }))
           };
+        case EmailBlockType.BUTTON:
+          return {
+            type: 'button',
+            label: block.label,
+            url: block.url,
+            variant: block.variant,
+            align: block.align,
+          };
         default:
           return { type: 'title', content: '' };
       }
@@ -84,6 +92,14 @@ export const generateEmailText = async (
             type: 'image',
             layout: 'single',
             images: block.images.map(img => ({ url: img.url || '' }))
+          };
+        case EmailBlockType.BUTTON:
+          return {
+            type: 'button',
+            label: block.label,
+            url: block.url,
+            variant: block.variant,
+            align: block.align,
           };
         default:
           return { type: 'title', content: '' };

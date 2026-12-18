@@ -4,6 +4,17 @@ export enum EmailBlockType {
   TITLE = "TITLE",
   TEXT = "TEXT",
   IMAGE = "IMAGE",
+  BUTTON = "BUTTON",
+}
+
+export enum EmailButtonVariant {
+  PRIMARY = "primary",
+  SECONDARY = "secondary",
+}
+
+export enum EmailButtonAlign {
+  CENTER = "center",
+  LEFT = "left",
 }
 
 export enum ImageAspectRatio {
@@ -40,6 +51,14 @@ export const optionalHttpUrlSchema = z
   .trim()
   .optional()
   .refine((value) => !value || isValidHttpUrl(value), {
+    message: "L'URL doit commencer par http:// ou https://",
+  });
+
+export const requiredHttpUrlSchema = z
+  .string()
+  .trim()
+  .min(1, "L'URL du bouton est obligatoire")
+  .refine(isValidHttpUrl, {
     message: "L'URL doit commencer par http:// ou https://",
   });
 
@@ -89,11 +108,21 @@ export const emailImageBlockSchema = z.object({
     .max(3, "Maximum 3 images par bloc"),
 });
 
+// Call-To-Action button block
+export const emailButtonBlockSchema = z.object({
+  type: z.literal(EmailBlockType.BUTTON),
+  label: z.string().trim().min(1, "Le texte du bouton est obligatoire"),
+  url: requiredHttpUrlSchema,
+  variant: z.nativeEnum(EmailButtonVariant).default(EmailButtonVariant.PRIMARY),
+  align: z.nativeEnum(EmailButtonAlign).default(EmailButtonAlign.CENTER),
+});
+
 // Discriminated union of email blocks
 export const emailBlockSchema = z.discriminatedUnion("type", [
   emailTitleBlockSchema,
   emailTextBlockSchema,
   emailImageBlockSchema,
+  emailButtonBlockSchema,
 ]);
 
 // Email campaign DTO
@@ -109,4 +138,5 @@ export type EmailBlock = z.infer<typeof emailBlockSchema>;
 export type EmailTitleBlock = z.infer<typeof emailTitleBlockSchema>;
 export type EmailTextBlock = z.infer<typeof emailTextBlockSchema>;
 export type EmailImageBlock = z.infer<typeof emailImageBlockSchema>;
+export type EmailButtonBlock = z.infer<typeof emailButtonBlockSchema>;
 export type EmailCampaignDto = z.infer<typeof emailCampaignSchema>;

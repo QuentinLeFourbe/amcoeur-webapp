@@ -2,6 +2,8 @@ import {
   CampaignBlockSnapshot,
   EmailBlock,
   EmailBlockType,
+  EmailButtonAlign,
+  EmailButtonVariant,
   EmailCampaignDto,
   ImageAspectRatio,
   ImageClickAction,
@@ -46,6 +48,9 @@ export const hasMeaningfulDraftContent = (
   }
   if (first.type === EmailBlockType.IMAGE) {
     return true;
+  }
+  if (first.type === EmailBlockType.BUTTON) {
+    return Boolean(first.label?.trim() || first.url?.trim());
   }
   return Boolean(first.content?.trim());
 };
@@ -102,6 +107,16 @@ export const campaignSnapshotsToFormBlocks = (
       };
     }
 
+    if (block.type === EmailBlockType.BUTTON) {
+      return {
+        type: EmailBlockType.BUTTON,
+        label: block.label ?? "",
+        url: block.url ?? "",
+        variant: block.variant ?? EmailButtonVariant.PRIMARY,
+        align: block.align ?? EmailButtonAlign.CENTER,
+      };
+    }
+
     return {
       type: EmailBlockType.TITLE,
       content: block.content ?? "",
@@ -150,6 +165,15 @@ export const serializeCampaignDraft = (
       }
       if (block.type === EmailBlockType.TEXT) {
         return { type: EmailBlockType.TEXT, content: block.content ?? "" };
+      }
+      if (block.type === EmailBlockType.BUTTON) {
+        return {
+          type: EmailBlockType.BUTTON,
+          label: block.label ?? "",
+          url: block.url ?? "",
+          variant: block.variant ?? EmailButtonVariant.PRIMARY,
+          align: block.align ?? EmailButtonAlign.CENTER,
+        };
       }
       return { type: EmailBlockType.TITLE, content: block.content ?? "" };
     },

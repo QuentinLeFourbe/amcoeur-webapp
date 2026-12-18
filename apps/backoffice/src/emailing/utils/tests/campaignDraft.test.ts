@@ -1,5 +1,7 @@
 import {
   EmailBlockType,
+  EmailButtonAlign,
+  EmailButtonVariant,
   ImageAspectRatio,
   ImageClickAction,
   ImageDisplaySize,
@@ -218,5 +220,41 @@ describe("campaignDraft utils", () => {
         },
       ],
     });
+  });
+
+  it("serializes and restores CTA button blocks cleanly", () => {
+    const draft = serializeCampaignDraft({
+      subject: "Soutien",
+      blocks: [
+        {
+          type: EmailBlockType.BUTTON,
+          label: "Faire un don",
+          url: "https://amcoeur.org/don",
+          variant: EmailButtonVariant.SECONDARY,
+          align: EmailButtonAlign.LEFT,
+        },
+      ],
+    });
+
+    expect(draft.hadLocalImages).toBe(false);
+    expect(draft.blocks).toEqual([
+      {
+        type: EmailBlockType.BUTTON,
+        label: "Faire un don",
+        url: "https://amcoeur.org/don",
+        variant: EmailButtonVariant.SECONDARY,
+        align: EmailButtonAlign.LEFT,
+      },
+    ]);
+
+    expect(campaignSnapshotsToFormBlocks(draft.blocks)).toEqual([
+      {
+        type: EmailBlockType.BUTTON,
+        label: "Faire un don",
+        url: "https://amcoeur.org/don",
+        variant: EmailButtonVariant.SECONDARY,
+        align: EmailButtonAlign.LEFT,
+      },
+    ]);
   });
 });
