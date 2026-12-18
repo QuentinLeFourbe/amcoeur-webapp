@@ -1,9 +1,12 @@
 import { EmailPayload } from "@amcoeur/email-builder";
 import { EmailBlockType, EmailCampaignDto, emailCampaignSchema } from "@amcoeur/types";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Edit3, Eye, Send } from "lucide-react";
-import { useMemo, useState } from "react";
+import axios from "axios";
+import { Edit3, Eye, Send, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
+import { useTranslation } from "react-i18next";
+import { useLocation } from "react-router";
 
 import { css, cx } from "../../../styled-system/css";
 import Button from "../../global/components/atoms/Button/Button";
@@ -12,39 +15,162 @@ import FormInput from "../../global/components/molecules/Form/FormInput";
 import Modal from "../../global/components/molecules/Modal/Modal";
 import { EmailBlocksEditor } from "../components/EmailBlocksEditor";
 import { EmailPreviewFrame } from "../components/EmailPreviewFrame";
-import { useSendEmailCampaign } from "../hooks/useContacts";
+import { useGetMailingListStats, useSendEmailCampaign } from "../hooks/useContacts";
+import type { CampaignHistoryItem } from "../types";
+import {
+  campaignSnapshotsToFormBlocks,
+  clearCampaignDraft,
+  createEmptyCampaignDefaults,
+  loadCampaignDraft,
+  saveCampaignDraft,
+  type StoredCampaignDraft,
+} from "../utils/campaignDraft";
+
+const DRAFT_AUTOSAVE_DELAY_MS = 600;
+
+const isDuplicateState = (
+  state: unknown,
+): state is { duplicateFrom: CampaignHistoryItem } =>
+  typeof state === "object" &&
+  state !== null &&
+  "duplicateFrom" in state &&
+  typeof (state as { duplicateFrom: unknown }).duplicateFrom === "object" &&
+  (state as { duplicateFrom: unknown }).duplicateFrom !== null;
+
+/**
+ * Extracts a user-friendly reason from a failed send request.
+ */
+const extractSendErrorReason = (error: unknown): string | null => {
+  if (axios.isAxiosError(error)) {
+    const data: unknown = error.response?.data;
+    if (typeof data === "string" && data.trim()) {
+      return data.trim();
+    }
+    if (
+      typeof data === "object" &&
+      data !== null &&
+      "message" in data &&
+      typeof (data as { message: unknown }).message === "string"
+    ) {
+      return (data as { message: string }).message;
+    }
+  }
+  return null;
+};
+
+type InitialComposerState = {
+  defaults: EmailCampaignDto;
+  restoredDraft: StoredCampaignDraft | null;
+  duplicatedSubject: string | null;
+  missingImages: boolean;
+};
+
+const computeInitialState = (locationState: unknown): InitialComposerState => {
+  if (isDuplicateState(locationState)) {
+    const source = locationState.duplicateFrom;
+    const blocks = campaignSnapshotsToFormBlocks(source.blocks);
+    return {
+      defaults: { subject: source.subject, targetEmail: "", blocks },
+      restoredDraft: null,
+      duplicatedSubject: source.subject,
+      missingImages: blocks.some(
+        (block) =>
+          block.type === EmailBlockType.IMAGE &&
+          block.images.some((img) => !img.url),
+      ),
+    };
+  }
+
+  const draft = loadCampaignDraft();
+  if (draft) {
+    return {
+      defaults: {
+        subject: draft.subject,
+        targetEmail: draft.targetEmail ?? "",
+        blocks: campaignSnapshotsToFormBlocks(draft.blocks),
+      },
+      restoredDraft: draft,
+      duplicatedSubject: null,
+      missingImages: draft.hadLocalImages,
+    };
+  }
+
+  return {
+    defaults: createEmptyCampaignDefaults(),
+    restoredDraft: null,
+    duplicatedSubject: null,
+    missingImages: false,
+  };
+};
 
 /**
  * Main page for composing and diffusing email campaigns.
- * Features a dynamic block-based editor with a real-time responsive preview.
- * 
+ * Features a dynamic block-based editor with a real-time responsive preview,
+ * local draft persistence, explicit test-vs-broadcast confirmation and send error feedback.
+ *
  * @returns The campaign builder interface
  */
 function CreateCampaign() {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const [initial] = useState(() => computeInitialState(location.state));
+  const [restoredDraft, setRestoredDraft] = useState(initial.restoredDraft);
+  const [duplicatedSubject, setDuplicatedSubject] = useState(
+    initial.duplicatedSubject,
+  );
+  const [missingImages, setMissingImages] = useState(initial.missingImages);
+
   const [view, setView] = useState<"edit" | "preview">("edit");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
+  const [sendError, setSendError] = useState<string | null>(null);
   const [formData, setFormData] = useState<EmailCampaignDto | null>(null);
+  const isSubmittingRef = useRef(false);
 
   const { register, control, handleSubmit, watch, reset, formState: { errors } } = useForm<EmailCampaignDto>({
     resolver: zodResolver(emailCampaignSchema),
-    defaultValues: {
-      subject: "",
-      blocks: [{ type: EmailBlockType.TITLE, content: "" }],
-    }
+    defaultValues: initial.defaults,
   });
 
+  const { data: statsData } = useGetMailingListStats();
+
   const { mutate: sendCampaign, isPending: isSending } = useSendEmailCampaign({
-    onSuccess: () => {
+    onSuccess: (data) => {
+      isSubmittingRef.current = false;
+      clearCampaignDraft();
+      setRestoredDraft(null);
+      setDuplicatedSubject(null);
+      setMissingImages(false);
+      setSendError(null);
+      setSuccessMessage(
+        data.isTest
+          ? t("emailing.composer.modal.successTest", { target: data.target })
+          : t("emailing.composer.modal.successBroadcast"),
+      );
       setIsSuccess(true);
-      reset({
-        subject: "",
-        blocks: [{ type: EmailBlockType.TITLE, content: "" }],
-      });
+      reset(createEmptyCampaignDefaults());
+    },
+    onError: (error) => {
+      isSubmittingRef.current = false;
+      const reason = extractSendErrorReason(error);
+      setSendError(
+        reason
+          ? t("emailing.composer.modal.errorWithReason", { reason })
+          : t("emailing.composer.modal.genericError"),
+      );
     },
   });
 
   const campaign = watch();
+
+  // Debounced autosave of the draft in localStorage (image File blobs are never persisted)
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      saveCampaignDraft(campaign);
+    }, DRAFT_AUTOSAVE_DELAY_MS);
+    return () => window.clearTimeout(timeoutId);
+  }, [campaign]);
 
   /**
    * Mapping logic to convert form data (EmailCampaignDto) to the internal library format (EmailPayload).
@@ -82,34 +208,57 @@ function CreateCampaign() {
   const onSubmit = (data: EmailCampaignDto) => {
     setFormData(data);
     setIsSuccess(false);
+    setSendError(null);
     setIsModalOpen(true);
   };
 
   /**
-   * Actually triggers the API call from within the modal.
+   * Actually triggers the API call from within the modal (guarded against duplicate submissions).
    */
   const handleConfirmSend = () => {
-    if (formData) {
-      sendCampaign(formData);
+    if (!formData || isSending || isSubmittingRef.current) {
+      return;
     }
+    isSubmittingRef.current = true;
+    setSendError(null);
+    sendCampaign(formData);
   };
 
   /**
-   * Closes the modal and resets internal state if not currently sending.
+   * Closes the modal if not currently sending. Form content is preserved unless the send succeeded.
    */
   const handleCloseModal = () => {
     if (!isSending) {
       setIsModalOpen(false);
       setIsSuccess(false);
+      setSendError(null);
     }
   };
+
+  /**
+   * Discards the locally saved draft and resets the composer.
+   */
+  const handleDiscardDraft = () => {
+    clearCampaignDraft();
+    setRestoredDraft(null);
+    setDuplicatedSubject(null);
+    setMissingImages(false);
+    reset(createEmptyCampaignDefaults());
+  };
+
+  const pendingTarget = formData?.targetEmail?.trim() || "";
+  const isTestSend = pendingTarget.length > 0;
+  const subscribersCount = statsData?.ovh.count;
+  const broadcastTarget = statsData?.ovh.name
+    ? `${statsData.ovh.name}@amcoeur.org`
+    : "amcoeur@amcoeur.org";
 
   return (
     <div className={containerStyle}>
       <header className={headerStyle}>
         <div>
-          <h1 className={titleStyle}>Composer une Campagne</h1>
-          <p className={subtitleStyle}>Créez un email impactant pour vos abonnés</p>
+          <h1 className={titleStyle}>{t("emailing.composer.title")}</h1>
+          <p className={subtitleStyle}>{t("emailing.composer.subtitle")}</p>
         </div>
         <div className={css({ display: "flex", gap: "1rem" })}>
           <div className={css({ display: { base: "block", lg: "none" } })}>
@@ -117,24 +266,48 @@ function CreateCampaign() {
               color="secondary" 
               onClick={() => setView(view === "edit" ? "preview" : "edit")}
             >
-              {view === "edit" ? <><Eye size={18} /> Prévisualiser</> : <><Edit3 size={18} /> Modifier</>}
+              {view === "edit" ? <><Eye size={18} /> {t("emailing.composer.preview")}</> : <><Edit3 size={18} /> {t("emailing.composer.edit")}</>}
             </Button>
           </div>
-          <Button color="success" onClick={handleSubmit(onSubmit)}>
-            <Send size={18} /> Diffuser la campagne
+          <Button color="secondary" onClick={handleDiscardDraft}>
+            <Trash2 size={18} /> {t("emailing.composer.draft.discard")}
+          </Button>
+          <Button color="success" onClick={handleSubmit(onSubmit)} disabled={isSending}>
+            <Send size={18} /> {t("emailing.composer.send")}
           </Button>
         </div>
       </header>
+
+      {restoredDraft && (
+        <div role="status" className={noticeStyle}>
+          {t("emailing.composer.draft.restored", {
+            date: new Date(restoredDraft.savedAt).toLocaleString("fr-FR"),
+          })}
+        </div>
+      )}
+      {duplicatedSubject && (
+        <div role="status" className={noticeStyle}>
+          {t("emailing.composer.duplicate.notice", { subject: duplicatedSubject })}
+        </div>
+      )}
+      {missingImages && (
+        <div role="alert" className={warningStyle}>
+          {duplicatedSubject
+            ? t("emailing.composer.duplicate.imagesWarning")
+            : t("emailing.composer.draft.imagesWarning")}
+        </div>
+      )}
+      <p className={subtitleStyle}>{t("emailing.composer.draft.autosaved")}</p>
 
       <div className={layoutStyle}>
         {/* Colonne ÉDITION */}
         <div className={cx(editorColumnStyle, view === "preview" && hideOnMobileStyle)}>
           <div className={cardStyle}>
             <FormInput register={register("subject")} errorMessage={errors.subject?.message ? String(errors.subject.message) : undefined}>
-              Objet du mail
+              {t("emailing.composer.subjectLabel")}
             </FormInput>
-            <FormInput register={register("targetEmail")} placeholder="Email pour test (facultatif)">
-              Email de test
+            <FormInput register={register("targetEmail")} placeholder={t("emailing.composer.testEmailPlaceholder")} errorMessage={errors.targetEmail?.message ? String(errors.targetEmail.message) : undefined}>
+              {t("emailing.composer.testEmailLabel")}
             </FormInput>
           </div>
 
@@ -149,7 +322,7 @@ function CreateCampaign() {
         {/* Colonne PREVIEW */}
         <div className={cx(previewColumnStyle, view === "edit" && hideOnMobileStyle)}>
           <div className={previewWrapperStyle}>
-            <div className={previewHeaderStyle}>Aperçu réel (Email Builder)</div>
+            <div className={previewHeaderStyle}>{t("emailing.composer.previewTitle")}</div>
             <div className={previewScrollContainerStyle}>
               <EmailPreviewFrame 
                 payload={emailPayload} 
@@ -160,28 +333,70 @@ function CreateCampaign() {
         </div>
       </div>
 
-      {/* Modal Unique de Flux d'Envoi */}
+      {/* Single send-flow modal: confirmation (test vs broadcast), progress, success and error */}
       <Modal
         isVisible={isModalOpen}
         onClose={handleCloseModal}
-        title={isSuccess ? "Notification de succès" : "Confirmation d'envoi"}
-        confirmText={isSuccess ? "Terminer" : (isSending ? "Envoi..." : "Confirmer l'envoi")}
+        title={
+          isSuccess
+            ? t("emailing.composer.modal.successTitle")
+            : sendError
+              ? t("emailing.composer.modal.errorTitle")
+              : t("emailing.composer.modal.title")
+        }
+        confirmText={
+          isSuccess
+            ? t("emailing.composer.modal.finish")
+            : isSending
+              ? t("emailing.composer.modal.sending")
+              : isTestSend
+                ? t("emailing.composer.modal.confirmTest")
+                : t("emailing.composer.modal.confirmBroadcast")
+        }
         onConfirm={isSuccess ? handleCloseModal : handleConfirmSend}
         isLoading={isSending}
         hideCancel={isSending || isSuccess}
-        variant={isSuccess ? "success" : "primary"}
+        variant={isSuccess ? "success" : isTestSend ? "primary" : "danger"}
       >
         {isSending ? (
           <div className={css({ display: "flex", flexDirection: "column", alignItems: "center", gap: "1.5rem", padding: "1.5rem 0" })}>
             <Spinner size={64} />
             <p className={css({ textAlign: "center", color: "white!", fontWeight: "medium" })}>
-              Expédition de la campagne en cours...
+              {t("emailing.composer.modal.sendingBody")}
             </p>
           </div>
         ) : isSuccess ? (
-          <p>La campagne a été transmise avec succès. Le formulaire a été réinitialisé.</p>
+          <p>{successMessage}</p>
         ) : (
-          <p>Souhaitez-vous confirmer l'envoi immédiat de cette campagne à tous vos contacts ? Cette action est irréversible.</p>
+          <div className={css({ display: "flex", flexDirection: "column", gap: "1rem" })}>
+            {sendError && (
+              <div role="alert" className={errorBoxStyle}>
+                {sendError}
+              </div>
+            )}
+            <span className={cx(modeBadgeStyle, isTestSend ? testModeBadgeStyle : broadcastModeBadgeStyle)}>
+              {isTestSend
+                ? t("emailing.composer.modal.testBadge")
+                : t("emailing.composer.modal.broadcastBadge")}
+            </span>
+            <p>
+              {isTestSend
+                ? t("emailing.composer.modal.testBody")
+                : t("emailing.composer.modal.broadcastBody")}
+            </p>
+            <p>
+              <strong>{t("emailing.composer.modal.recipientLabel")} :</strong>{" "}
+              {isTestSend ? pendingTarget : broadcastTarget}
+              {!isTestSend && (
+                <>
+                  {" — "}
+                  {typeof subscribersCount === "number"
+                    ? t("emailing.composer.modal.subscribersCount", { count: subscribersCount })
+                    : t("emailing.composer.modal.subscribersUnknown")}
+                </>
+              )}
+            </p>
+          </div>
         )}
       </Modal>
     </div>
@@ -189,6 +404,12 @@ function CreateCampaign() {
 }
 
 // Styles
+const noticeStyle = css({ fontSize: "sm", color: "amcoeurPale", backgroundColor: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "10px", padding: "0.75rem 1rem" });
+const warningStyle = css({ fontSize: "sm", color: "#fbbf24", backgroundColor: "rgba(245, 158, 11, 0.08)", border: "1px solid rgba(245, 158, 11, 0.3)", borderRadius: "10px", padding: "0.75rem 1rem" });
+const errorBoxStyle = css({ fontSize: "sm", color: "#f87171", backgroundColor: "rgba(239, 68, 68, 0.08)", border: "1px solid rgba(239, 68, 68, 0.25)", borderRadius: "10px", padding: "0.75rem 1rem" });
+const modeBadgeStyle = css({ alignSelf: "flex-start", padding: "0.15rem 0.7rem", borderRadius: "full", fontSize: "xs", fontWeight: "700", border: "1px solid transparent" });
+const testModeBadgeStyle = css({ color: "#93c5fd", backgroundColor: "rgba(59, 130, 246, 0.14)", borderColor: "rgba(59, 130, 246, 0.35)" });
+const broadcastModeBadgeStyle = css({ color: "#f87171", backgroundColor: "rgba(239, 68, 68, 0.2)", borderColor: "rgba(239, 68, 68, 0.5)" });
 const containerStyle = css({ display: "flex", flexDirection: "column", gap: "2rem" });
 const headerStyle = css({ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid rgba(255,255,255,0.05)", paddingBottom: "1.5rem" });
 const titleStyle = css({ fontSize: "2xl", fontWeight: "bold", color: "white" });

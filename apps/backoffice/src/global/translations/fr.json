@@ -31,7 +31,8 @@
       "overview": "Vue d'ensemble & Synchro",
       "ovhList": "Liste OVH",
       "contacts": "Contacts locaux",
-      "unsubscribes": "Désinscriptions"
+      "unsubscribes": "Désinscriptions",
+      "campaigns": "Campagnes"
     },
     "stats": {
       "ovhSubscribers": "Abonnés OVH ({{name}})",
@@ -330,6 +331,77 @@
         "downloadTemplate": "Télécharger un modèle CSV",
         "readyHint": "Prêt à ouvrir dans Excel ou LibreOffice",
         "chooseFile": "Choisir un fichier"
+      }
+    },
+    "composer": {
+      "title": "Composer une Campagne",
+      "subtitle": "Créez un email impactant pour vos abonnés",
+      "preview": "Prévisualiser",
+      "edit": "Modifier",
+      "send": "Diffuser la campagne",
+      "subjectLabel": "Objet du mail",
+      "testEmailLabel": "Email de test",
+      "testEmailPlaceholder": "Email pour test (facultatif)",
+      "previewTitle": "Aperçu réel (Email Builder)",
+      "draft": {
+        "autosaved": "Brouillon enregistré automatiquement dans ce navigateur.",
+        "restored": "Un brouillon enregistré le {{date}} a été restauré.",
+        "discard": "Abandonner le brouillon",
+        "imagesWarning": "Les images locales ne sont pas conservées après un rechargement : veuillez les rattacher de nouveau avant l'envoi."
+      },
+      "duplicate": {
+        "notice": "Campagne « {{subject}} » dupliquée depuis l'historique. Vérifiez le contenu avant l'envoi.",
+        "imagesWarning": "Certaines images n'ont pas pu être reprises : rattachez-les de nouveau avant l'envoi."
+      },
+      "modal": {
+        "title": "Confirmation d'envoi",
+        "successTitle": "Notification de succès",
+        "errorTitle": "Échec de l'envoi",
+        "testBadge": "Mode test",
+        "broadcastBadge": "Diffusion complète",
+        "testBody": "Cette campagne sera envoyée uniquement à l'adresse de test ci-dessous. Aucun abonné ne la recevra.",
+        "broadcastBody": "Cette campagne sera envoyée immédiatement à tous les abonnés de la liste de diffusion. Cette action est irréversible.",
+        "recipientLabel": "Destinataire",
+        "subscribersCount": "{{count}} abonné(s) actuellement sur OVH",
+        "subscribersUnknown": "Nombre d'abonnés indisponible",
+        "confirmTest": "Envoyer le test",
+        "confirmBroadcast": "Diffuser à tous les abonnés",
+        "sending": "Envoi...",
+        "sendingBody": "Expédition de la campagne en cours...",
+        "successTest": "Le test a été envoyé à {{target}}. Le formulaire a été réinitialisé.",
+        "successBroadcast": "La campagne a été transmise avec succès. Le formulaire a été réinitialisé.",
+        "finish": "Terminer",
+        "genericError": "L'envoi a échoué. Votre contenu est conservé : vous pouvez réessayer.",
+        "errorWithReason": "L'envoi a échoué : {{reason}}. Votre contenu est conservé : vous pouvez réessayer."
+      }
+    },
+    "campaignsPage": {
+      "title": "Historique des campagnes",
+      "description": "{{count}} campagne(s) enregistrée(s), envois réussis et échecs.",
+      "loadError": "Impossible de charger l'historique des campagnes pour le moment.",
+      "retry": "Réessayer",
+      "empty": "Aucune campagne n'a encore été envoyée.",
+      "columns": {
+        "subject": "Objet",
+        "status": "Statut",
+        "recipient": "Destinataire",
+        "sentAt": "Date d'envoi",
+        "actions": "Actions"
+      },
+      "status": {
+        "sent": "Envoyée",
+        "failed": "Échec"
+      },
+      "target": {
+        "test": "Test",
+        "broadcast": "Diffusion"
+      },
+      "recipientsCount": "{{count}} destinataire(s)",
+      "duplicate": "Dupliquer dans le composeur",
+      "pagination": {
+        "previous": "Précédent",
+        "next": "Suivant",
+        "page": "Page {{page}} / {{pages}}"
       }
     }
   }

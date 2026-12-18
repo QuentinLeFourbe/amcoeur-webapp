@@ -11,6 +11,7 @@ import HomePageManagement from "./contentPages/pages/HomePageManagement";
 import ManagePage from "./contentPages/pages/ManagePage";
 import ManagePages from "./contentPages/pages/ManagePages";
 import EmailingLayout from "./emailing/components/EmailingLayout";
+import CampaignsHistoryPage from "./emailing/pages/CampaignsHistoryPage";
 import ContactsDashboard from "./emailing/pages/ContactsDashboard";
 import CreateCampaign from "./emailing/pages/CreateCampaign";
 import EmailingDashboard from "./emailing/pages/EmailingDashboard";
@@ -122,6 +123,7 @@ const emailingRoutes = {
         { path: "ovh", element: <OvhSubscribersPage /> },
         { path: "contacts", element: <ContactsDashboard /> },
         { path: "desinscrits", element: <UnsubscribesPage /> },
+        { path: "campagnes", element: <CampaignsHistoryPage /> },
       ],
     },
     { path: "composer", element: <CreateCampaign /> },

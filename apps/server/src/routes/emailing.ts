@@ -7,6 +7,7 @@ import {
   bulkRemoveOvhSubscribers,
   exportOVHList,
   exportUnsubscribes,
+  getCampaigns,
   getMailingListStats,
   getOvhHealthAudit,
   getOvhSubscribers,
@@ -42,7 +43,8 @@ router.post("/sync", requiresPermission(UserRole.EMAILING_MANAGER), syncWithOVH)
 router.post("/purge-unsubscribed", requiresPermission(UserRole.EMAILING_MANAGER), purgeUnsubscribedFromOvh);
 router.delete("/subscriber/:email", requiresPermission(UserRole.EMAILING_MANAGER), removeSubscriber);
 
-// Campaign sending route with multiple image uploads
+// Campaign history and sending routes
+router.get("/campaigns", requiresPermission(UserRole.EMAILING_MANAGER), getCampaigns);
 router.post("/send-campaign", requiresPermission(UserRole.EMAILING_MANAGER), upload.any(), sendCampaign);
 
 export default router;

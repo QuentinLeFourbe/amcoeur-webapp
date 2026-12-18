@@ -3,6 +3,8 @@ import type {
   AddOvhSubscriberResponse,
   AddUnsubscribeResponse,
   BulkRemoveOvhSubscribersResponse,
+  CampaignBlockSnapshot,
+  CampaignHistoryItem,
   EmailBlock,
   EmailCampaignDto,
   EmailImageBlock,
@@ -12,16 +14,19 @@ import type {
   OvhSubscriberItem,
   OvhSubscribersCounts,
   OvhSubscriberStatus,
+  PaginatedCampaignsResponse,
   PaginatedOvhSubscribersResponse,
   PaginatedUnsubscribesResponse,
   PurgeUnsubscribedResponse,
   RemoveUnsubscribeResponse,
   RepatriateOvhSubscribersResponse,
+  SendCampaignResponse,
   SyncDryRunResponse,
   SyncPreviewBuckets,
   SyncSummary,
   UnsubscribeItem,
   UnsubscribesCounts,
+  UserServerData,
 } from "@amcoeur/types";
 import {
   addOvhSubscriberSchema,
@@ -38,6 +43,7 @@ import Papa from "papaparse";
 import path from "path";
 import { v4 as uuidv4 } from "uuid";
 
+import Campaign from "../models/campaign.js";
 import Contact from "../models/contact.js";
 import Unsubscribe from "../models/unsubscribe.js";
 import { generateEmailHtml, generateEmailText } from "../services/emailGeneratorService.js";
@@ -217,13 +223,47 @@ const cleanupUploadedFiles = (files: Express.Multer.File[]): void => {
 };
 
 /**
+ * Converts email blocks into serializable snapshots stored in MongoDB campaign history.
+ * Strips transient browser `File` properties and `blob:` URLs while keeping persistent URLs.
+ */
+export const toCampaignBlockSnapshots = (
+  blocks: EmailBlock[],
+): CampaignBlockSnapshot[] =>
+  blocks.map((block) => {
+    if (block.type === EmailBlockType.IMAGE) {
+      return {
+        type: EmailBlockType.IMAGE,
+        images: block.images.map((img) => ({
+          ...(img.url && !img.url.startsWith("blob:") ? { url: img.url } : {}),
+          ...(img.aspectRatio ? { aspectRatio: img.aspectRatio } : {}),
+          ...(typeof img.maxHeight === "number"
+            ? { maxHeight: img.maxHeight }
+            : {}),
+          ...(img.caption !== undefined ? { caption: img.caption } : {}),
+        })),
+      };
+    }
+    if (block.type === EmailBlockType.TEXT) {
+      return { type: EmailBlockType.TEXT, content: block.content };
+    }
+    return { type: EmailBlockType.TITLE, content: block.content };
+  });
+
+const resolveSentBy = (res: Response): string | undefined => {
+  const user = res.locals?.user as UserServerData | undefined;
+  const candidate = user?.email?.trim();
+  return candidate || undefined;
+};
+
+/**
  * Handles the submission of an email campaign.
  * This controller performs several steps:
  * 1. Parses and validates the campaign JSON payload with Zod.
  * 2. Processes and resizes uploaded images to generate absolute public URLs.
  * 3. Uses the shared email-builder library to generate both HTML and Plain Text versions.
  * 4. Sends the final multi-part email via the mail provider with List-Unsubscribe and Reply-To headers.
- * 5. Always cleans up temporary Multer files in `finally`.
+ * 5. Persists a Campaign history record for both successful and failed send attempts.
+ * 6. Always cleans up temporary Multer files in `finally`.
  *
  * @param req - Express request with campaign body and image files
  * @param res - Express response
@@ -232,6 +272,13 @@ export const sendCampaign = async (req: Request, res: Response) => {
   const files = Array.isArray(req.files)
     ? (req.files as Express.Multer.File[])
     : [];
+
+  let validatedCampaign: EmailCampaignDto | null = null;
+  let resolvedTarget: string | null = null;
+  let isTest = false;
+  let snapshotBlocks: CampaignBlockSnapshot[] = [];
+  let recipientCountSnapshot: number | undefined;
+  const sentBy = resolveSentBy(res);
 
   try {
     if (typeof req.body?.campaign !== "string" || !req.body.campaign.trim()) {
@@ -257,7 +304,11 @@ export const sendCampaign = async (req: Request, res: Response) => {
     }
 
     const campaignData: EmailCampaignDto = parsed.data;
+    validatedCampaign = campaignData;
+    snapshotBlocks = toCampaignBlockSnapshots(campaignData.blocks);
+
     const explicitTargetEmail = campaignData.targetEmail?.trim() || undefined;
+    isTest = Boolean(explicitTargetEmail);
 
     // 1. Resolve recipient before processing images so missing config fails fast
     const target = explicitTargetEmail || process.env.NEWSLETTER_TARGET_EMAIL;
@@ -265,6 +316,27 @@ export const sendCampaign = async (req: Request, res: Response) => {
       return res
         .status(400)
         .send("Destinataire manquant (NEWSLETTER_TARGET_EMAIL non défini)");
+    }
+    resolvedTarget = target;
+
+    // Best-effort recipient count snapshot for history auditing
+    if (isTest) {
+      recipientCountSnapshot = 1;
+    } else {
+      try {
+        const domain = "amcoeur.org";
+        const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
+        const subscribers = await getMailingListSubscribers(
+          domain,
+          mailingList,
+        );
+        recipientCountSnapshot = subscribers.length;
+      } catch (ovhErr) {
+        logger.warn(
+          "Unable to snapshot OVH subscriber count before sending campaign:",
+          ovhErr,
+        );
+      }
     }
 
     const baseUrl = process.env.API_URL || "https://api.amcoeur.org";
@@ -313,6 +385,8 @@ export const sendCampaign = async (req: Request, res: Response) => {
       }
     }
 
+    snapshotBlocks = toCampaignBlockSnapshots(processedBlocks);
+
     // 3. Generate the HTML and Text versions using the shared email-builder library
     const unsubscriptionUrl = buildCampaignUnsubscriptionUrl(explicitTargetEmail);
     const contactEmail = process.env.CONTACT_EMAIL || "contact@amcoeur.org";
@@ -347,14 +421,121 @@ export const sendCampaign = async (req: Request, res: Response) => {
       ...(attachments.length > 0 ? { attachments } : {}),
     });
 
-    return res
-      .status(200)
-      .json({ message: "Campagne envoyée avec succès", target });
+    let campaignId: string | undefined;
+    try {
+      const saved = await Campaign.create({
+        subject: campaignData.subject,
+        blocks: snapshotBlocks,
+        target,
+        isTest,
+        status: "sent",
+        recipientCountSnapshot,
+        sentBy,
+        sentAt: new Date(),
+      });
+      if (saved?._id) {
+        campaignId = String(saved._id);
+      }
+    } catch (historyErr) {
+      logger.error(
+        "Campaign email sent but failed to persist campaign history record:",
+        historyErr,
+      );
+    }
+
+    const responseBody: SendCampaignResponse = {
+      message: "Campagne envoyée avec succès",
+      target,
+      isTest,
+      ...(campaignId ? { campaignId } : {}),
+    };
+    return res.status(200).json(responseBody);
   } catch (err) {
+    const errorMessage = extractErrorMessage(err);
     logger.error("Error in sendCampaign:", err);
-    return res.status(500).send("Erreur lors de l'envoi de la campagne");
+
+    if (validatedCampaign && resolvedTarget) {
+      try {
+        await Campaign.create({
+          subject: validatedCampaign.subject,
+          blocks: snapshotBlocks,
+          target: resolvedTarget,
+          isTest,
+          status: "failed",
+          errorMessage,
+          recipientCountSnapshot,
+          sentBy,
+          sentAt: new Date(),
+        });
+      } catch (historyErr) {
+        logger.error(
+          "Failed to persist failed campaign history record:",
+          historyErr,
+        );
+      }
+    }
+
+    return res.status(500).json({
+      message: `Erreur lors de l'envoi de la campagne : ${errorMessage}`,
+    });
   } finally {
     cleanupUploadedFiles(files);
+  }
+};
+
+/**
+ * Returns paginated sent/failed email campaigns history, newest first.
+ */
+export const getCampaigns = async (req: Request, res: Response) => {
+  try {
+    const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10) || 1);
+    const rawLimit = parseInt(String(req.query.limit ?? "10"), 10) || 10;
+    const limit = Math.min(50, Math.max(1, rawLimit));
+
+    const total = await Campaign.countDocuments();
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, pages);
+    const skip = (safePage - 1) * limit;
+
+    const docs = await Campaign.find()
+      .sort({ sentAt: -1 })
+      .skip(skip)
+      .limit(limit);
+
+    const data: CampaignHistoryItem[] = docs.map((doc) => ({
+      _id: String(doc._id),
+      subject: doc.subject,
+      blocks: Array.isArray(doc.blocks) ? doc.blocks : [],
+      target: doc.target,
+      isTest: Boolean(doc.isTest),
+      status: doc.status,
+      ...(doc.errorMessage ? { errorMessage: doc.errorMessage } : {}),
+      ...(typeof doc.recipientCountSnapshot === "number"
+        ? { recipientCountSnapshot: doc.recipientCountSnapshot }
+        : {}),
+      ...(doc.sentBy ? { sentBy: doc.sentBy } : {}),
+      sentAt:
+        doc.sentAt instanceof Date
+          ? doc.sentAt.toISOString()
+          : new Date(doc.sentAt).toISOString(),
+    }));
+
+    const responseBody: PaginatedCampaignsResponse = {
+      data,
+      pagination: {
+        total,
+        page: safePage,
+        limit,
+        pages,
+      },
+    };
+
+    return res.status(200).json(responseBody);
+  } catch (err) {
+    logger.error("Error in getCampaigns:", err);
+    return res
+      .status(500)
+      .json({ message: "Erreur lors de la récupération de l'historique des campagnes" });
   }
 };
 

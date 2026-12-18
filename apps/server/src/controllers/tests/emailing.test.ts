@@ -5,6 +5,7 @@ import os from "os";
 import path from "path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import Campaign from "../../models/campaign.js";
 import Contact from "../../models/contact.js";
 import Unsubscribe from "../../models/unsubscribe.js";
 import * as emailGeneratorService from "../../services/emailGeneratorService.js";
@@ -23,6 +24,7 @@ import {
   computeSyncPlan,
   executeSyncJob,
   exportOVHList,
+  getCampaigns,
   getMailingListStats,
   getOvhHealthAudit,
   getOvhSubscribers,
@@ -34,7 +36,16 @@ import {
   repatriateOvhSubscribers,
   sendCampaign,
   syncWithOVH,
+  toCampaignBlockSnapshots,
 } from "../emailing.js";
+
+vi.mock("../../models/campaign.js", () => ({
+  default: {
+    create: vi.fn(),
+    find: vi.fn(),
+    countDocuments: vi.fn(),
+  },
+}));
 
 vi.mock("../../models/contact.js", () => ({
   default: {
@@ -1346,6 +1357,172 @@ describe("emailing controller", () => {
       expect(mailService.sendEmail).not.toHaveBeenCalled();
       expect(fs.existsSync(tmpFile1)).toBe(false);
       expect(fs.existsSync(tmpFile2)).toBe(false);
+    });
+  });
+
+  describe("campaign history", () => {
+    beforeEach(() => {
+      process.env.NEWSLETTER_TARGET_EMAIL = "amcoeur@amcoeur.org";
+      process.env.CONTACT_EMAIL = "contact@amcoeur.org";
+      vi.mocked(emailGeneratorService.generateEmailHtml).mockResolvedValue("<p>html</p>");
+      vi.mocked(emailGeneratorService.generateEmailText).mockResolvedValue("text");
+      vi.mocked(mailService.sendEmail).mockResolvedValue(undefined);
+      vi.mocked(Campaign.create).mockResolvedValue({ _id: "campaign-1" } as never);
+    });
+
+    const buildReq = (campaign: unknown) =>
+      ({ body: { campaign: JSON.stringify(campaign) }, files: [] }) as unknown as Request;
+
+    it("records a successful test campaign with isTest and a single recipient", async () => {
+      const res = createMockResponse();
+      res.locals = { user: { email: "admin@amcoeur.org" } } as never;
+
+      await sendCampaign(
+        buildReq({
+          subject: "Test",
+          targetEmail: "tester@example.com",
+          blocks: [{ type: EmailBlockType.TITLE, content: "Hello" }],
+        }),
+        res,
+      );
+
+      expect(Campaign.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          subject: "Test",
+          target: "tester@example.com",
+          isTest: true,
+          status: "sent",
+          recipientCountSnapshot: 1,
+          sentBy: "admin@amcoeur.org",
+        }),
+      );
+      expect(res.json).toHaveBeenCalledWith({
+        message: "Campagne envoyée avec succès",
+        target: "tester@example.com",
+        isTest: true,
+        campaignId: "campaign-1",
+      });
+    });
+
+    it("records a broadcast campaign with the OVH subscriber count snapshot", async () => {
+      vi.mocked(mailingListService.getMailingListSubscribers).mockResolvedValue([
+        "a@example.com",
+        "b@example.com",
+      ]);
+      const res = createMockResponse();
+
+      await sendCampaign(
+        buildReq({
+          subject: "News",
+          blocks: [{ type: EmailBlockType.TEXT, content: "Body" }],
+        }),
+        res,
+      );
+
+      expect(Campaign.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          target: "amcoeur@amcoeur.org",
+          isTest: false,
+          status: "sent",
+          recipientCountSnapshot: 2,
+        }),
+      );
+    });
+
+    it("records a failed attempt with its error message and returns the reason", async () => {
+      vi.mocked(mailService.sendEmail).mockRejectedValue(new Error("SMTP down"));
+      const res = createMockResponse();
+
+      await sendCampaign(
+        buildReq({
+          subject: "Boom",
+          targetEmail: "tester@example.com",
+          blocks: [{ type: EmailBlockType.TITLE, content: "Hello" }],
+        }),
+        res,
+      );
+
+      expect(Campaign.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          subject: "Boom",
+          status: "failed",
+          errorMessage: "SMTP down",
+        }),
+      );
+      expect(res.status).toHaveBeenCalledWith(500);
+      expect(res.json).toHaveBeenCalledWith({
+        message: expect.stringContaining("SMTP down"),
+      });
+    });
+
+    it("does not record history for invalid payloads", async () => {
+      const res = createMockResponse();
+
+      await sendCampaign(buildReq({ subject: "", blocks: [] }), res);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(Campaign.create).not.toHaveBeenCalled();
+    });
+
+    it("strips blob URLs and File data from stored block snapshots", () => {
+      const snapshots = toCampaignBlockSnapshots([
+        {
+          type: EmailBlockType.IMAGE,
+          images: [
+            { url: "blob:http://localhost/abc", aspectRatio: "auto", maxHeight: 300 },
+            { url: "https://api.amcoeur.org/images/a.jpg", aspectRatio: "auto", maxHeight: 200, caption: "Cat" },
+          ],
+        },
+      ] as never);
+
+      expect(snapshots).toEqual([
+        {
+          type: EmailBlockType.IMAGE,
+          images: [
+            { aspectRatio: "auto", maxHeight: 300 },
+            { url: "https://api.amcoeur.org/images/a.jpg", aspectRatio: "auto", maxHeight: 200, caption: "Cat" },
+          ],
+        },
+      ]);
+    });
+
+    it("paginates campaigns newest first", async () => {
+      vi.mocked(Campaign.countDocuments).mockResolvedValue(25 as never);
+      const limit = vi.fn().mockResolvedValue([
+        {
+          _id: "c1",
+          subject: "Hello",
+          blocks: [],
+          target: "amcoeur@amcoeur.org",
+          isTest: false,
+          status: "sent",
+          recipientCountSnapshot: 10,
+          sentBy: "admin@amcoeur.org",
+          sentAt: new Date("2026-12-01T10:00:00.000Z"),
+        },
+      ]);
+      const skip = vi.fn().mockReturnValue({ limit });
+      const sort = vi.fn().mockReturnValue({ skip });
+      vi.mocked(Campaign.find).mockReturnValue({ sort } as never);
+
+      const res = createMockResponse();
+      await getCampaigns({ query: { page: "2", limit: "10" } } as unknown as Request, res);
+
+      expect(sort).toHaveBeenCalledWith({ sentAt: -1 });
+      expect(skip).toHaveBeenCalledWith(10);
+      expect(limit).toHaveBeenCalledWith(10);
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            _id: "c1",
+            subject: "Hello",
+            status: "sent",
+            sentAt: "2026-12-01T10:00:00.000Z",
+          }),
+        ],
+        pagination: { total: 25, page: 2, limit: 10, pages: 3 },
+      });
     });
   });
 });
