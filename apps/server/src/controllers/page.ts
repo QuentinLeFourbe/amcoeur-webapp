@@ -4,14 +4,30 @@ import type { Request, Response } from "express";
 import Page from "../models/page.js";
 import { paginate } from "../services/dbService.js";
 import { matchComponentsWithImageUrl } from "../services/pageService.js";
+import { uploadMulterFile } from "../services/storageService.js";
 import { deleteOldImages, deletePageImages } from "../utils/files.js";
 import { parseSort } from "../utils/query.js";
 
+const uploadPageImages = async (files: Express.Multer.File[] | undefined) => {
+  if (!files || files.length === 0) {
+    return [];
+  }
+  return Promise.all(
+    files.map(async (file) => ({
+      fieldname: file.fieldname,
+      filename: await uploadMulterFile(file),
+    })),
+  );
+};
+
 export const createPage = async (req: Request, res: Response) => {
   try {
+    const uploadedFiles = await uploadPageImages(
+      req.files as Express.Multer.File[] | undefined,
+    );
     const components = matchComponentsWithImageUrl(
       req.body.components,
-      req.files as Express.Multer.File[],
+      uploadedFiles,
     );
     const newPage = new Page({ ...req.body, components: components });
     await newPage.save();
@@ -73,9 +89,12 @@ export const getPageById = async (req: Request, res: Response) => {
 
 export const updatePage = async (req: Request, res: Response) => {
   try {
+    const uploadedFiles = await uploadPageImages(
+      req.files as Express.Multer.File[] | undefined,
+    );
     const components = matchComponentsWithImageUrl(
       req.body.components,
-      req.files as Express.Multer.File[],
+      uploadedFiles,
     );
     const oldPage = await Page.findById(req.params.id);
     const updatedPage = await Page.findByIdAndUpdate(
@@ -85,7 +104,7 @@ export const updatePage = async (req: Request, res: Response) => {
         new: true,
       },
     );
-    deleteOldImages(oldPage, updatedPage);
+    await deleteOldImages(oldPage, updatedPage);
 
     if (!updatedPage) {
       res.status(404).json({ message: "Page non trouvée." });
@@ -108,7 +127,9 @@ export const updatePage = async (req: Request, res: Response) => {
 export const deletePage = async (req: Request, res: Response) => {
   try {
     const deletedPage = await Page.findOneAndDelete({ _id: req.params.id });
-    deletePageImages(deletedPage as PageDataServer);
+    if (deletedPage) {
+      await deletePageImages(deletedPage as PageDataServer);
+    }
     if (!deletedPage) {
       res.status(404).json({ message: "Page non trouvée." });
     } else {

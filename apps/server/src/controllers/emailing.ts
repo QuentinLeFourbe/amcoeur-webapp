@@ -65,6 +65,13 @@ import {
   removeFromMailingList,
 } from "../services/mailingListService.js";
 import { type MailAttachment, sendEmail } from "../services/mailService.js";
+import {
+  buildEmailAssetBaseUrl,
+  deleteStoredImage,
+  ensurePublicAssetUploaded,
+  getPublicImageBaseUrl,
+  isS3StorageEnabled,
+} from "../services/storageService.js";
 import { logger } from "../utils/logger.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -207,21 +214,6 @@ export const buildCampaignUnsubscriptionUrl = (
  * Removes any remaining temporary files uploaded by Multer so failed or
  * rejected campaign requests never leak files on disk.
  */
-const cleanupUploadedFiles = (files: Express.Multer.File[]): void => {
-  for (const file of files) {
-    if (file?.path && fs.existsSync(file.path)) {
-      try {
-        fs.unlinkSync(file.path);
-      } catch (unlinkErr) {
-        logger.error(
-          `Failed to clean up temporary uploaded file ${file.path}:`,
-          unlinkErr,
-        );
-      }
-    }
-  }
-};
-
 /**
  * Converts email blocks into serializable snapshots stored in MongoDB campaign history.
  * Strips transient browser `File` properties and `blob:` URLs while keeping persistent URLs.
@@ -308,8 +300,8 @@ const resolveSentBy = (res: Response): string | undefined => {
  * 2. Processes and resizes uploaded images to generate absolute public URLs.
  * 3. Uses the shared email-builder library to generate both HTML and Plain Text versions.
  * 4. Sends the final multi-part email via the mail provider with List-Unsubscribe and Reply-To headers.
- * 5. Persists a Campaign history record for both successful and failed send attempts.
- * 6. Always cleans up temporary Multer files in `finally`.
+ * 5. Cleans up newly uploaded campaign images if processing/sending fails before completion.
+ * 6. Persists a Campaign history record for both successful and failed send attempts.
  *
  * @param req - Express request with campaign body and image files
  * @param res - Express response
@@ -324,6 +316,7 @@ export const sendCampaign = async (req: Request, res: Response) => {
   let isTest = false;
   let snapshotBlocks: CampaignBlockSnapshot[] = [];
   let recipientCountSnapshot: number | undefined;
+  const uploadedImageKeys: string[] = [];
   const sentBy = resolveSentBy(res);
 
   try {
@@ -408,22 +401,31 @@ export const sendCampaign = async (req: Request, res: Response) => {
       }
     }
 
-    const baseUrl = process.env.API_URL || "https://api.amcoeur.org";
+    const baseUrl = buildEmailAssetBaseUrl();
     const attachments: MailAttachment[] = [];
+    const logoPath = path.join(
+      process.cwd(),
+      "apps/server/assets/amcoeur_logo.jpg",
+    );
+
+    if (getPublicImageBaseUrl() && isS3StorageEnabled()) {
+      try {
+        await ensurePublicAssetUploaded("assets/amcoeur_logo.jpg", logoPath);
+      } catch (assetErr) {
+        logger.warn(
+          "Unable to ensure amcoeur_logo.jpg is uploaded to public S3 CDN:",
+          assetErr,
+        );
+      }
+    }
 
     // Only embed the logo as a CID attachment when EmailLayout does not use an HTTP logo URL
-    if (!baseUrl.startsWith("http")) {
-      const logoPath = path.join(
-        process.cwd(),
-        "apps/server/assets/amcoeur_logo.jpg",
-      );
-      if (fs.existsSync(logoPath)) {
-        attachments.push({
-          filename: "amcoeur_logo.jpg",
-          path: logoPath,
-          cid: "logo_amcoeur",
-        });
-      }
+    if (!baseUrl.startsWith("http") && fs.existsSync(logoPath)) {
+      attachments.push({
+        filename: "amcoeur_logo.jpg",
+        path: logoPath,
+        cid: "logo_amcoeur",
+      });
     }
 
     // 2. Process images to generate absolute URLs; each uploaded file is bound to its explicit slot
@@ -440,6 +442,7 @@ export const sendCampaign = async (req: Request, res: Response) => {
           const currentFile = fileBySlot.get(`${blockIndex}.${imageIndex}`);
           if (currentFile) {
             const processed = await processEmailImage(currentFile, targetWidth);
+            uploadedImageKeys.push(processed.key);
             processedImages.push({ ...img, url: processed.url });
           } else {
             // Keep existing URL (if it's already an absolute URL)
@@ -451,8 +454,6 @@ export const sendCampaign = async (req: Request, res: Response) => {
         processedBlocks.push(block);
       }
     }
-
-    snapshotBlocks = toCampaignBlockSnapshots(processedBlocks);
 
     // 3. Generate the HTML and Text versions using the shared email-builder library
     const unsubscriptionUrl = buildCampaignUnsubscriptionUrl(explicitTargetEmail);
@@ -488,6 +489,9 @@ export const sendCampaign = async (req: Request, res: Response) => {
       ...(attachments.length > 0 ? { attachments } : {}),
     });
 
+    // Update history snapshot only after sending succeeds so failed records never reference cleaned-up images
+    snapshotBlocks = toCampaignBlockSnapshots(processedBlocks);
+
     let campaignId: string | undefined;
     try {
       const saved = await Campaign.create({
@@ -521,6 +525,21 @@ export const sendCampaign = async (req: Request, res: Response) => {
     const errorMessage = extractErrorMessage(err);
     logger.error("Error in sendCampaign:", err);
 
+    // Remove newly uploaded images so a failed send leaves no orphan files in storage
+    if (uploadedImageKeys.length > 0) {
+      const cleanupResults = await Promise.allSettled(
+        uploadedImageKeys.map((key) => deleteStoredImage(key)),
+      );
+      cleanupResults.forEach((result, index) => {
+        if (result.status === "rejected") {
+          logger.error(
+            `Failed to clean up orphan campaign image ${uploadedImageKeys[index]}:`,
+            result.reason,
+          );
+        }
+      });
+    }
+
     if (validatedCampaign && resolvedTarget) {
       try {
         await Campaign.create({
@@ -545,8 +564,6 @@ export const sendCampaign = async (req: Request, res: Response) => {
     return res.status(500).json({
       message: `Erreur lors de l'envoi de la campagne : ${errorMessage}`,
     });
-  } finally {
-    cleanupUploadedFiles(files);
   }
 };
 

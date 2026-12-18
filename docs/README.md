@@ -28,4 +28,4 @@ Single source of truth for technical and functional documentation of the `amcoeu
 
 | Document | Status | Scope | Jira | Summary |
 | :--- | :--- | :--- | :--- | :--- |
-| *(none yet)* | — | — | — | Deployment, environment setup, migrations & troubleshooting |
+| [Tigris S3 Image Storage Migration](./runbooks/tigris-s3-migration.md) | `active` | `infra`, `server` | [AMC-23](https://junkan.atlassian.net/browse/AMC-23) | Zero-downtime Fly.io Tigris S3 bucket provisioning, upload migration, CDN URLs & mount detachment |

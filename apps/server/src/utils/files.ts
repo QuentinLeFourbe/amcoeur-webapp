@@ -3,34 +3,32 @@ import type {
   PageComponentWithImage,
   PageDataServer,
 } from "@amcoeur/types";
-import fs from "fs";
-import path, { dirname } from "path";
-import { fileURLToPath } from "url";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
+import { deleteStoredImage } from "../services/storageService.js";
+
 /**
- * Deletes the uploaded image from the server.
- * @param imageUrl - The URL of the image to be deleted. It should be of the form XXX/filename
- * @throws Error if the image cannot be found.
+ * Deletes the uploaded image from storage (S3/Tigris or local fallback).
+ * @param imageUrl - The URL of the image to be deleted (e.g. /api/images/filename.jpg).
+ * @throws Error if no imageUrl is provided.
  */
 export const deleteUploadedImage = async (imageUrl: string) => {
   if (!imageUrl) {
     throw new Error("Missing param imageUrl");
   }
-  const image = imageUrl.split("/").pop() || "";
-  const uploadFolder = path.join(__dirname, "..", "..", "uploads");
-  const filePath = path.join(uploadFolder, image);
-  if (fs.existsSync(filePath)) {
-    fs.unlinkSync(filePath);
-  }
+  await deleteStoredImage(imageUrl);
 };
 
 export const deletePageImages = async (page: PageDataServer) => {
-  page?.components.forEach((component: PageComponent) => {
+  if (!page?.components) {
+    return;
+  }
+  const deletions: Promise<void>[] = [];
+  page.components.forEach((component: PageComponent) => {
     if ("imageUrl" in component && component.imageUrl) {
-      deleteUploadedImage(component.imageUrl);
+      deletions.push(deleteUploadedImage(component.imageUrl));
     }
   });
+  await Promise.allSettled(deletions);
 };
 
 /**
@@ -38,13 +36,14 @@ export const deletePageImages = async (page: PageDataServer) => {
  * @param oldPage - The old page data.
  * @param newPage - The new page data.
  */
-export const deleteOldImages = (
+export const deleteOldImages = async (
   oldPage: PageDataServer | null | undefined,
   newPage: PageDataServer | null | undefined,
 ) => {
   if (!oldPage || !newPage) {
     return;
   }
+  const deletions: Promise<void>[] = [];
   oldPage.components.forEach((component: PageComponent) => {
     if ("imageUrl" in component) {
       if (
@@ -53,8 +52,11 @@ export const deleteOldImages = (
             (c as PageComponentWithImage).imageUrl === component.imageUrl,
         )
       ) {
-        if (component.imageUrl) deleteUploadedImage(component.imageUrl);
+        if (component.imageUrl) {
+          deletions.push(deleteUploadedImage(component.imageUrl));
+        }
       }
     }
   });
+  await Promise.allSettled(deletions);
 };

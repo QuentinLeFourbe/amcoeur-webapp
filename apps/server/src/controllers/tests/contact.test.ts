@@ -1,7 +1,4 @@
 import type { Request, Response } from "express";
-import fs from "fs";
-import os from "os";
-import path from "path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Contact from "../../models/contact.js";
@@ -58,12 +55,10 @@ const createMockResponse = () => {
   };
 };
 
-const writeTempCsv = (content: string, filename = "contacts.csv"): string => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "amcoeur-import-test-"));
-  const filePath = path.join(dir, filename);
-  fs.writeFileSync(filePath, content, "utf8");
-  return filePath;
-};
+const buildCsvFile = (content: string, originalname = "contacts.csv") => ({
+  buffer: Buffer.from(content, "utf8"),
+  originalname,
+});
 
 describe("contact CSV import helpers & controller", () => {
   beforeEach(() => {
@@ -164,13 +159,12 @@ describe("contact CSV import helpers & controller", () => {
 
   describe("importContacts", () => {
     it("preserves existing contact fields on partial single-column email CSV upsert", async () => {
-      const filePath = writeTempCsv("email\nAlice@Example.com\n");
       vi.mocked(Contact.findOneAndUpdate).mockResolvedValue({
         lastErrorObject: { updatedExisting: true },
       } as never);
 
       const req = {
-        file: { path: filePath, originalname: "emails.csv" },
+        file: buildCsvFile("email\nAlice@Example.com\n", "emails.csv"),
       } as unknown as Request;
       const res = createMockResponse();
 
@@ -203,19 +197,18 @@ describe("contact CSV import helpers & controller", () => {
           details: [],
         },
       });
-      expect(fs.existsSync(filePath)).toBe(false);
     });
 
     it("imports comma-delimited CSV with UTF-8 BOM without header mismatch", async () => {
-      const filePath = writeTempCsv(
-        "\uFEFFemail,nom,prenom,ville\nbob@example.com,Martin,Bob,Dax\n",
-      );
       vi.mocked(Contact.findOneAndUpdate).mockResolvedValue({
         lastErrorObject: { updatedExisting: false },
       } as never);
 
       const req = {
-        file: { path: filePath, originalname: "export-excel.csv" },
+        file: buildCsvFile(
+          "\uFEFFemail,nom,prenom,ville\nbob@example.com,Martin,Bob,Dax\n",
+          "export-excel.csv",
+        ),
       } as unknown as Request;
       const res = createMockResponse();
 
@@ -253,15 +246,15 @@ describe("contact CSV import helpers & controller", () => {
     });
 
     it("imports semicolon-delimited CSV and reports invalid rows without aborting valid rows", async () => {
-      const filePath = writeTempCsv(
-        "\uFEFFemail;nom;prenom\nclaire@example.com;Durand;Claire\nnot-an-email;Bad;Row\n;Missing;Email\n",
-      );
       vi.mocked(Contact.findOneAndUpdate).mockResolvedValue({
         lastErrorObject: { updatedExisting: false },
       } as never);
 
       const req = {
-        file: { path: filePath, originalname: "semi.csv" },
+        file: buildCsvFile(
+          "\uFEFFemail;nom;prenom\nclaire@example.com;Durand;Claire\nnot-an-email;Bad;Row\n;Missing;Email\n",
+          "semi.csv",
+        ),
       } as unknown as Request;
       const res = createMockResponse();
 
@@ -296,15 +289,15 @@ describe("contact CSV import helpers & controller", () => {
       vi.mocked(Unsubscribe.find).mockReturnValue({
         select: vi.fn().mockResolvedValue([{ email: "optout@example.com" }]),
       } as never);
-      const filePath = writeTempCsv(
-        "email,nom\noptout@example.com,Dupont\nok@example.com,Martin\n",
-      );
       vi.mocked(Contact.findOneAndUpdate).mockResolvedValue({
         lastErrorObject: { updatedExisting: false },
       } as never);
 
       const req = {
-        file: { path: filePath, originalname: "mixed.csv" },
+        file: buildCsvFile(
+          "email,nom\noptout@example.com,Dupont\nok@example.com,Martin\n",
+          "mixed.csv",
+        ),
       } as unknown as Request;
       const res = createMockResponse();
 
