@@ -11,6 +11,7 @@ import OvhSubscribersPage from "../OvhSubscribersPage";
 
 vi.mock("../../api/contact", () => ({
   addOvhSubscriber: vi.fn(),
+  addUnsubscribe: vi.fn(),
   bulkRemoveOvhSubscribers: vi.fn(),
   createContact: vi.fn(),
   deleteContact: vi.fn(),
@@ -19,10 +20,12 @@ vi.mock("../../api/contact", () => ({
   getMailingListStats: vi.fn(),
   getOvhSubscribers: vi.fn(),
   getSyncStatus: vi.fn(),
+  getUnsubscribes: vi.fn(),
   importContacts: vi.fn(),
   purgeUnsubscribedFromOvh: vi.fn(),
   refreshMailingList: vi.fn(),
   removeSubscriber: vi.fn(),
+  removeUnsubscribe: vi.fn(),
   repatriateOvhSubscribers: vi.fn(),
   sendEmailCampaign: vi.fn(),
   syncWithOVH: vi.fn(),

@@ -4,6 +4,8 @@ import axios from "axios";
 import {
   AddOvhSubscriberRequest,
   AddOvhSubscriberResponse,
+  AddUnsubscribeRequest,
+  AddUnsubscribeResponse,
   BulkRemoveOvhSubscribersRequest,
   BulkRemoveOvhSubscribersResponse,
   ContactImportResponse,
@@ -11,7 +13,9 @@ import {
   OvhSubscriberFilter,
   PaginatedContactsResponse,
   PaginatedOvhSubscribersResponse,
+  PaginatedUnsubscribesResponse,
   PurgeUnsubscribedResponse,
+  RemoveUnsubscribeResponse,
   RepatriateOvhSubscribersRequest,
   RepatriateOvhSubscribersResponse,
   SyncJobStatus,
@@ -168,6 +172,47 @@ export const repatriateOvhSubscribers = async (
   const response = await axios.post<RepatriateOvhSubscribersResponse>(
     `/api/emailing/subscribers/repatriate`,
     payload,
+    {
+      withCredentials: true,
+    },
+  );
+  return response.data;
+};
+
+export const getUnsubscribes = async (
+  page = 1,
+  limit = 25,
+  search = "",
+  onlyPresentOnOvh = false,
+): Promise<PaginatedUnsubscribesResponse> => {
+  const response = await axios.get<PaginatedUnsubscribesResponse>(
+    `/api/emailing/unsubscribes`,
+    {
+      params: { page, limit, search, onlyPresentOnOvh },
+      withCredentials: true,
+    },
+  );
+  return response.data;
+};
+
+export const addUnsubscribe = async (
+  payload: AddUnsubscribeRequest,
+): Promise<AddUnsubscribeResponse> => {
+  const response = await axios.post<AddUnsubscribeResponse>(
+    `/api/emailing/unsubscribes`,
+    payload,
+    {
+      withCredentials: true,
+    },
+  );
+  return response.data;
+};
+
+export const removeUnsubscribe = async (
+  email: string,
+): Promise<RemoveUnsubscribeResponse> => {
+  const response = await axios.delete<RemoveUnsubscribeResponse>(
+    `/api/emailing/unsubscribes/${encodeURIComponent(email)}`,
     {
       withCredentials: true,
     },

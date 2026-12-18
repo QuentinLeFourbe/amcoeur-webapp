@@ -1,6 +1,7 @@
 import type {
   AddOvhSubscriberConflictResponse,
   AddOvhSubscriberResponse,
+  AddUnsubscribeResponse,
   BulkRemoveOvhSubscribersResponse,
   EmailBlock,
   EmailCampaignDto,
@@ -12,11 +13,16 @@ import type {
   OvhSubscribersCounts,
   OvhSubscriberStatus,
   PaginatedOvhSubscribersResponse,
+  PaginatedUnsubscribesResponse,
   PurgeUnsubscribedResponse,
+  RemoveUnsubscribeResponse,
   RepatriateOvhSubscribersResponse,
+  UnsubscribeItem,
+  UnsubscribesCounts,
 } from "@amcoeur/types";
 import {
   addOvhSubscriberSchema,
+  addUnsubscribeSchema,
   bulkRemoveOvhSubscribersSchema,
   EmailBlockType,
   repatriateOvhSubscribersSchema,
@@ -685,6 +691,201 @@ export const repatriateOvhSubscribers = async (req: Request, res: Response) => {
   } catch (err) {
     logger.error("Error in repatriateOvhSubscribers:", err);
     return res.status(500).send("Erreur lors du rapatriement vers les contacts locaux");
+  }
+};
+
+/**
+ * Enriches Unsubscribe records with live OVH presence flags and prioritizes OVH anomalies first.
+ */
+export const buildEnrichedUnsubscribes = (params: {
+  unsubscribes: Array<{
+    email: string;
+    unsubscribedAt: Date | string;
+    sentToAdmin?: boolean;
+  }>;
+  ovhSubscribers: string[];
+}): { items: UnsubscribeItem[]; counts: UnsubscribesCounts } => {
+  const ovhSet = new Set(params.ovhSubscribers.map(normalizeEmail));
+  const items: UnsubscribeItem[] = [];
+  let presentOnOvh = 0;
+
+  for (const record of params.unsubscribes) {
+    const email = normalizeEmail(record.email);
+    if (!email) {
+      continue;
+    }
+    const isPresentOnOvh = ovhSet.has(email);
+    if (isPresentOnOvh) {
+      presentOnOvh++;
+    }
+    const dateObj =
+      record.unsubscribedAt instanceof Date
+        ? record.unsubscribedAt
+        : new Date(record.unsubscribedAt);
+    items.push({
+      email,
+      unsubscribedAt: dateObj.toISOString(),
+      sentToAdmin: Boolean(record.sentToAdmin),
+      isPresentOnOvh,
+    });
+  }
+
+  // Surface OVH anomalies first, then sort newest unsubscribes first
+  items.sort((a, b) => {
+    if (a.isPresentOnOvh !== b.isPresentOnOvh) {
+      return a.isPresentOnOvh ? -1 : 1;
+    }
+    return b.unsubscribedAt.localeCompare(a.unsubscribedAt);
+  });
+
+  return {
+    items,
+    counts: {
+      all: items.length,
+      presentOnOvh,
+    },
+  };
+};
+
+/**
+ * Paginated, searchable Unsubscribes listing enriched with OVH presence detection.
+ */
+export const getUnsubscribes = async (req: Request, res: Response) => {
+  try {
+    const domain = "amcoeur.org";
+    const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
+
+    const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10) || 1);
+    const rawLimit = parseInt(String(req.query.limit ?? "25"), 10) || 25;
+    const limit = Math.min(100, Math.max(1, rawLimit));
+    const search =
+      typeof req.query.search === "string" ? req.query.search.trim().toLowerCase() : "";
+    const onlyPresentOnOvh = req.query.onlyPresentOnOvh === "true";
+
+    const [unsubscribes, ovhResult] = await Promise.all([
+      Unsubscribe.find().sort({ unsubscribedAt: -1 }),
+      getMailingListSubscribersWithMeta(domain, mailingList),
+    ]);
+
+    const { items, counts } = buildEnrichedUnsubscribes({
+      unsubscribes,
+      ovhSubscribers: ovhResult.subscribers,
+    });
+
+    const filtered = items.filter((item) => {
+      if (onlyPresentOnOvh && !item.isPresentOnOvh) {
+        return false;
+      }
+      if (search && !item.email.includes(search)) {
+        return false;
+      }
+      return true;
+    });
+
+    const total = filtered.length;
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, pages);
+    const start = (safePage - 1) * limit;
+    const pageItems = filtered.slice(start, start + limit);
+
+    const responseBody: PaginatedUnsubscribesResponse = {
+      data: pageItems,
+      counts,
+      fetchedAt: ovhResult.fetchedAt,
+      pagination: {
+        total,
+        page: safePage,
+        limit,
+        pages,
+      },
+    };
+
+    return res.status(200).json(responseBody);
+  } catch (err) {
+    logger.error("Error in getUnsubscribes:", err);
+    return res.status(500).send("Erreur lors de la récupération des désinscriptions");
+  }
+};
+
+/**
+ * Manually adds an email to Unsubscribes (blacklist) and immediately removes it from OVH if present.
+ */
+export const addUnsubscribe = async (req: Request, res: Response) => {
+  try {
+    const parsed = addUnsubscribeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res
+        .status(400)
+        .json({ message: parsed.error.issues[0]?.message || "Email invalide" });
+    }
+
+    const email = normalizeEmail(parsed.data.email);
+    const domain = "amcoeur.org";
+    const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
+
+    const existing = await Unsubscribe.findOne({ email });
+    const alreadyUnsubscribed = Boolean(existing);
+
+    if (!alreadyUnsubscribed) {
+      await Unsubscribe.findOneAndUpdate(
+        { email },
+        {
+          $setOnInsert: {
+            email,
+            unsubscribedAt: new Date(),
+            sentToAdmin: false,
+          },
+        },
+        { upsert: true },
+      );
+    }
+
+    const ovhRemoval = await removeFromMailingList(domain, mailingList, email);
+    const removedFromOvh = !ovhRemoval.notFound;
+
+    const responseBody: AddUnsubscribeResponse = {
+      message: alreadyUnsubscribed
+        ? "Cet email figurait déjà dans la liste noire"
+        : "Email ajouté à la liste noire des désinscrits",
+      email,
+      alreadyUnsubscribed,
+      removedFromOvh,
+    };
+
+    return res.status(alreadyUnsubscribed ? 200 : 201).json(responseBody);
+  } catch (err) {
+    logger.error("Error in addUnsubscribe:", err);
+    return res.status(500).send("Erreur lors de l'ajout à la liste noire");
+  }
+};
+
+/**
+ * Removes an email from the Unsubscribes blacklist to restore sync eligibility.
+ */
+export const removeUnsubscribe = async (req: Request, res: Response) => {
+  try {
+    const rawEmail = Array.isArray(req.params.email)
+      ? req.params.email[0]
+      : req.params.email;
+    const email = typeof rawEmail === "string" ? normalizeEmail(rawEmail) : "";
+    if (!email) {
+      return res.status(400).send("Email manquant");
+    }
+
+    const result = await Unsubscribe.deleteOne({ email });
+    if (result.deletedCount === 0) {
+      return res.status(404).send("Adresse introuvable dans la liste noire");
+    }
+
+    const responseBody: RemoveUnsubscribeResponse = {
+      message: "Désinscription levée : l'adresse peut être réinscrite",
+      email,
+    };
+
+    return res.status(200).json(responseBody);
+  } catch (err) {
+    logger.error("Error in removeUnsubscribe:", err);
+    return res.status(500).send("Erreur lors de la suppression de la désinscription");
   }
 };
 

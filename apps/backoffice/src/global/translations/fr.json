@@ -137,7 +137,54 @@
       "title": "Liste noire des désinscriptions",
       "description": "{{count}} adresse(s) enregistrée(s) comme désinscrite(s) en base locale.",
       "exportButton": "Exporter les désinscrits (CSV)",
-      "comingSoon": "La gestion interactive de la liste noire (recherche, détection des réinjections OVH, ajout manuel et réinscription) sera disponible dans la prochaine étape."
+      "addButton": "Ajouter à la liste noire",
+      "searchPlaceholder": "Rechercher une adresse désinscrite...",
+      "onlyOnOvhFilter": "Présents sur OVH (anomalies)",
+      "resultsCount": "{{count}} désinscription(s) affichée(s)",
+      "empty": "Aucune désinscription ne correspond à ces critères.",
+      "loadError": "Impossible de charger la liste des désinscriptions pour le moment.",
+      "retry": "Réessayer",
+      "columns": {
+        "email": "Email",
+        "unsubscribedAt": "Date de désinscription",
+        "sentToAdmin": "Notification admin",
+        "ovhStatus": "Présence OVH",
+        "actions": "Actions"
+      },
+      "adminStatus": {
+        "sent": "Notifié",
+        "pending": "En attente"
+      },
+      "ovhStatus": {
+        "present": "Présent sur OVH (RGPD)",
+        "clean": "Absent d'OVH"
+      },
+      "actions": {
+        "purgeFromOvh": "Purger d'OVH",
+        "purgeFromOvhTitle": "Retirer immédiatement cette adresse de la liste OVH",
+        "liftTitle": "Lever la désinscription (retirer de la liste noire)"
+      },
+      "feedback": {
+        "added": "{{email}} a été ajouté à la liste noire.",
+        "addedAndRemovedFromOvh": "{{email}} a été ajouté à la liste noire et retiré de la liste OVH.",
+        "alreadyUnsubscribed": "{{email}} figurait déjà dans la liste noire.",
+        "purgedFromOvh": "{{email}} a été retiré de la liste OVH.",
+        "lifted": "La désinscription de {{email}} a été levée.",
+        "genericError": "Une erreur est survenue lors de l'opération."
+      },
+      "addModal": {
+        "title": "Ajouter une adresse à la liste noire",
+        "emailLabel": "Adresse email *",
+        "emailPlaceholder": "exemple@domaine.fr",
+        "hint": "Cette adresse sera bloquée dans la liste noire RGPD et immédiatement retirée de la liste OVH si elle y figure.",
+        "confirm": "Ajouter à la liste noire"
+      },
+      "liftModal": {
+        "title": "Lever une désinscription",
+        "body": "Vous êtes sur le point de retirer {{email}} de la liste noire des désinscriptions.",
+        "warning": "Cette adresse pourra de nouveau être synchronisée ou ajoutée à la liste de diffusion OVH. Ne confirmez que si la personne a explicitement demandé à se réinscrire.",
+        "confirm": "Lever la désinscription"
+      }
     }
   }
 }
