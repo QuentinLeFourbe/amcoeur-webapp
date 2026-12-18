@@ -47,7 +47,10 @@ import Campaign from "../models/campaign.js";
 import Contact from "../models/contact.js";
 import Unsubscribe from "../models/unsubscribe.js";
 import { generateEmailHtml, generateEmailText } from "../services/emailGeneratorService.js";
-import { processEmailImage } from "../services/imageProcessingService.js";
+import {
+  DEFAULT_EMAIL_IMAGE_TARGET_WIDTH,
+  processEmailImage,
+} from "../services/imageProcessingService.js";
 import {
   acquireSyncLock,
   createSyncJob,
@@ -435,7 +438,9 @@ export const sendCampaign = async (req: Request, res: Response) => {
     for (const [blockIndex, block] of campaignData.blocks.entries()) {
       if (block.type === EmailBlockType.IMAGE) {
         const imagesCount = block.images.length;
-        const targetWidth = Math.floor(600 / imagesCount);
+        const targetWidth = Math.floor(
+          DEFAULT_EMAIL_IMAGE_TARGET_WIDTH / imagesCount,
+        );
         const processedImages: EmailImageBlock["images"] = [];
 
         for (const [imageIndex, img] of block.images.entries()) {
