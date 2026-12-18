@@ -21,11 +21,14 @@ export const generateEmailHtml = async (
   subject: string,
   baseUrl?: string,
   unsubscriptionUrl?: string,
-  contactEmail?: string
+  contactEmail?: string,
+  preheader?: string,
 ): Promise<string> => {
+  const normalizedPreheader = preheader?.trim();
   // Map @amcoeur/types blocks to @amcoeur/email-builder blocks if necessary
   const payload: EmailPayload = {
     subject,
+    ...(normalizedPreheader ? { preheader: normalizedPreheader } : {}),
     blocks: blocks.map((block) => {
       switch (block.type) {
         case EmailBlockType.TITLE:
@@ -74,10 +77,13 @@ export const generateEmailText = async (
   blocks: EmailBlock[],
   subject: string,
   unsubscriptionUrl?: string,
-  contactEmail?: string
+  contactEmail?: string,
+  preheader?: string,
 ): Promise<string> => {
+  const normalizedPreheader = preheader?.trim();
   const payload: EmailPayload = {
     subject,
+    ...(normalizedPreheader ? { preheader: normalizedPreheader } : {}),
     blocks: blocks.map((block) => {
       switch (block.type) {
         case EmailBlockType.TITLE:

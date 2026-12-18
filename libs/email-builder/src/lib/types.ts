@@ -79,6 +79,8 @@ export type EmailBlock = TitleBlock | TextBlock | ImageBlock | ButtonBlock;
 export interface EmailPayload {
   /** The email subject line */
   subject: string;
+  /** Optional dedicated inbox preview text (preheader) */
+  preheader?: string;
   /** An ordered array of blocks composing the email body */
   blocks: EmailBlock[];
 }

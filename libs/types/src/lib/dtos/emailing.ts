@@ -367,6 +367,7 @@ export type CampaignBlockSnapshot =
 export interface CampaignHistoryItem {
   _id: string;
   subject: string;
+  preheader?: string;
   blocks: CampaignBlockSnapshot[];
   target: string;
   isTest: boolean;

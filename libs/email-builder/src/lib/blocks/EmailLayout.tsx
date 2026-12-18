@@ -83,7 +83,7 @@ export const EmailLayout = ({
           fontStyle="normal"
         />
       </Head>
-      <Preview>{previewText || ''}</Preview>
+      {previewText ? <Preview>{previewText}</Preview> : null}
       <Body style={main}>
         <Container style={container}>
           <Section style={accentBar}>&nbsp;</Section>

@@ -61,7 +61,7 @@ interface EmailRendererProps {
 export const EmailRenderer = ({ payload, baseUrl, unsubscriptionUrl, contactEmail }: EmailRendererProps) => {
   return (
     <EmailLayout 
-      previewText={payload.subject} 
+      previewText={payload.preheader?.trim() || payload.subject} 
       baseUrl={baseUrl} 
       unsubscriptionUrl={unsubscriptionUrl} 
       contactEmail={contactEmail}

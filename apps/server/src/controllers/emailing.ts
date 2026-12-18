@@ -472,21 +472,39 @@ export const sendCampaign = async (req: Request, res: Response) => {
     // 3. Generate the HTML and Text versions using the shared email-builder library
     const unsubscriptionUrl = buildCampaignUnsubscriptionUrl(explicitTargetEmail);
     const contactEmail = process.env.CONTACT_EMAIL || "contact@amcoeur.org";
+    const normalizedPreheader = campaignData.preheader?.trim() || undefined;
 
     const [html, text] = await Promise.all([
-      generateEmailHtml(
-        processedBlocks,
-        campaignData.subject,
-        baseUrl,
-        unsubscriptionUrl,
-        contactEmail,
-      ),
-      generateEmailText(
-        processedBlocks,
-        campaignData.subject,
-        unsubscriptionUrl,
-        contactEmail,
-      ),
+      normalizedPreheader
+        ? generateEmailHtml(
+            processedBlocks,
+            campaignData.subject,
+            baseUrl,
+            unsubscriptionUrl,
+            contactEmail,
+            normalizedPreheader,
+          )
+        : generateEmailHtml(
+            processedBlocks,
+            campaignData.subject,
+            baseUrl,
+            unsubscriptionUrl,
+            contactEmail,
+          ),
+      normalizedPreheader
+        ? generateEmailText(
+            processedBlocks,
+            campaignData.subject,
+            unsubscriptionUrl,
+            contactEmail,
+            normalizedPreheader,
+          )
+        : generateEmailText(
+            processedBlocks,
+            campaignData.subject,
+            unsubscriptionUrl,
+            contactEmail,
+          ),
     ]);
 
     // 4. Send the campaign via the dedicated newsletter SMTP account
@@ -510,6 +528,7 @@ export const sendCampaign = async (req: Request, res: Response) => {
     try {
       const saved = await Campaign.create({
         subject: campaignData.subject,
+        ...(normalizedPreheader ? { preheader: normalizedPreheader } : {}),
         blocks: snapshotBlocks,
         target,
         isTest,
@@ -555,9 +574,11 @@ export const sendCampaign = async (req: Request, res: Response) => {
     }
 
     if (validatedCampaign && resolvedTarget) {
+      const failedPreheader = validatedCampaign.preheader?.trim();
       try {
         await Campaign.create({
           subject: validatedCampaign.subject,
+          ...(failedPreheader ? { preheader: failedPreheader } : {}),
           blocks: snapshotBlocks,
           target: resolvedTarget,
           isTest,
@@ -603,6 +624,7 @@ export const getCampaigns = async (req: Request, res: Response) => {
     const data: CampaignHistoryItem[] = docs.map((doc) => ({
       _id: String(doc._id),
       subject: doc.subject,
+      ...(doc.preheader ? { preheader: doc.preheader } : {}),
       blocks: Array.isArray(doc.blocks) ? doc.blocks : [],
       target: doc.target,
       isTest: Boolean(doc.isTest),

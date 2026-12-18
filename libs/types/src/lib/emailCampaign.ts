@@ -98,6 +98,11 @@ export const emailBlockSchema = z.discriminatedUnion("type", [
 // Email campaign DTO
 export const emailCampaignSchema = z.object({
   subject: z.string().trim().min(1, "L'objet du mail est obligatoire"),
+  preheader: z
+    .string()
+    .trim()
+    .max(200, "Le texte d'aperçu ne doit pas dépasser 200 caractères")
+    .optional(),
   targetEmail: z
     .union([z.literal(""), z.string().trim().email("Adresse email invalide")])
     .optional(),
