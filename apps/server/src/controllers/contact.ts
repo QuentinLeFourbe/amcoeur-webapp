@@ -1,4 +1,3 @@
-import type { ContactImportData } from "@amcoeur/types";
 import type { Request, Response } from "express";
 import fs from "fs";
 import Papa from "papaparse";
@@ -6,10 +5,130 @@ import XLSX from "xlsx";
 
 import Contact from "../models/contact.js";
 
-// Validation simple du format email (doit avoir un @ et un . avec extension)
+// Simple email format validation (must contain @ and a domain extension)
 const isValidEmail = (email: string) => {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   return emailRegex.test(email);
+};
+
+/**
+ * Strips a leading UTF-8 BOM (`\uFEFF`) commonly emitted by Excel CSV exports.
+ */
+export const stripUtf8Bom = (content: string): string =>
+  content.replace(/^\uFEFF/, "");
+
+/**
+ * Detects whether a CSV uses semicolon or comma as delimiter by inspecting
+ * unquoted separator characters on the first non-empty (header) line.
+ * Falls back to `","` for single-column files so PapaParse never fails auto-detection.
+ */
+export const detectCsvDelimiter = (content: string): "," | ";" => {
+  const firstLine = content
+    .split(/\r?\n/)
+    .find((line) => line.trim().length > 0);
+  if (!firstLine) {
+    return ",";
+  }
+
+  let inQuotes = false;
+  let semicolonCount = 0;
+  let commaCount = 0;
+
+  for (let i = 0; i < firstLine.length; i++) {
+    const ch = firstLine[i];
+    if (ch === '"') {
+      if (inQuotes && firstLine[i + 1] === '"') {
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+      continue;
+    }
+    if (!inQuotes) {
+      if (ch === ";") {
+        semicolonCount++;
+      } else if (ch === ",") {
+        commaCount++;
+      }
+    }
+  }
+
+  return semicolonCount > commaCount ? ";" : ",";
+};
+
+/**
+ * Parses CSV content with UTF-8 BOM removal and automatic `,` / `;` delimiter detection.
+ */
+export const parseContactsCsv = (
+  rawContent: string,
+): Record<string, unknown>[] => {
+  const cleanContent = stripUtf8Bom(rawContent);
+  const delimiter = detectCsvDelimiter(cleanContent);
+  const result = Papa.parse<Record<string, unknown>>(cleanContent, {
+    header: true,
+    skipEmptyLines: true,
+    delimiter,
+  });
+  return result.data;
+};
+
+const OPTIONAL_CONTACT_FIELD_VARIANTS = {
+  lastName: ["nom", "lastname", "last name", "nom de famille"],
+  firstName: ["prenom", "prénom", "firstname", "first name"],
+  phone: ["telephone", "téléphone", "phone", "tel"],
+  zipCode: ["code_postal", "cp", "zipcode", "zip code", "zip"],
+  city: ["ville", "city", "commune"],
+  address: ["adresse", "address"],
+} as const;
+
+type OptionalContactField = keyof typeof OPTIONAL_CONTACT_FIELD_VARIANTS;
+
+/**
+ * Case-insensitive, BOM-safe row value lookup across header aliases.
+ */
+const getRowValue = (
+  row: Record<string, unknown>,
+  variants: readonly string[],
+): unknown => {
+  const key = Object.keys(row).find((k) =>
+    variants.includes(stripUtf8Bom(k).toLowerCase().trim()),
+  );
+  return key ? row[key] : undefined;
+};
+
+/**
+ * Builds a MongoDB upsert update document that never overwrites existing fields
+ * with empty strings on partial imports, while still initializing missing optional
+ * fields on insert.
+ */
+export const buildContactUpsertUpdate = (
+  row: Record<string, unknown>,
+  email: string,
+): {
+  $set: Record<string, string>;
+  $setOnInsert?: Record<string, string>;
+} => {
+  const setFields: Record<string, string> = { email };
+  const setOnInsertFields: Record<string, string> = {};
+
+  for (const field of Object.keys(
+    OPTIONAL_CONTACT_FIELD_VARIANTS,
+  ) as OptionalContactField[]) {
+    const rawValue = getRowValue(row, OPTIONAL_CONTACT_FIELD_VARIANTS[field]);
+    const trimmed =
+      rawValue !== undefined && rawValue !== null
+        ? String(rawValue).trim()
+        : "";
+    if (trimmed.length > 0) {
+      setFields[field] = trimmed;
+    } else {
+      setOnInsertFields[field] = "";
+    }
+  }
+
+  return Object.keys(setOnInsertFields).length > 0
+    ? { $set: setFields, $setOnInsert: setOnInsertFields }
+    : { $set: setFields };
 };
 
 /**
@@ -140,17 +259,12 @@ export const importContacts = async (req: Request, res: Response) => {
   const filePath = req.file.path;
 
   try {
-    let data: ContactImportData[] = [];
+    let data: Record<string, unknown>[] = [];
 
     if (req.file.originalname.toLowerCase().endsWith(".csv")) {
       try {
         const fileContent = fs.readFileSync(filePath, "utf8");
-        const result = Papa.parse(fileContent, {
-          header: true,
-          skipEmptyLines: true,
-          delimiter: ";",
-        });
-        data = result.data as ContactImportData[];
+        data = parseContactsCsv(fileContent);
       } catch (err) {
         res.locals.logger.error("Erreur lors de la lecture du fichier CSV:", err);
         return res.status(400).send("Le fichier CSV est mal formé ou illisible");
@@ -162,7 +276,7 @@ export const importContacts = async (req: Request, res: Response) => {
         if (sheetName) {
           const worksheet = workbook.Sheets[sheetName];
           if (worksheet) {
-            data = XLSX.utils.sheet_to_json(worksheet) as ContactImportData[];
+            data = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet);
           }
         }
       } catch (err: unknown) {
@@ -173,52 +287,39 @@ export const importContacts = async (req: Request, res: Response) => {
     }
 
     const summary = { imported: 0, updated: 0, errors: 0, details: [] as { row?: number; email?: string; error: string }[] };
-    let rowNumber = 1; // On commence à 1 (en-tête souvent à 0 ou 1)
+    let rowNumber = 1; // Row 1 is the header row
 
-    for (const row of (data as unknown) as Record<string, unknown>[]) {
+    for (const row of data) {
       rowNumber++;
+      let normalizedEmail = "";
       try {
-        // Recherche des clés de manière insensible à la casse
-        const getVal = (variants: string[]) => {
-          const key = Object.keys(row).find(k => 
-            variants.includes(k.toLowerCase().trim())
-          );
-          return key ? row[key] : undefined;
-        };
+        const rawEmail = getRowValue(row, ["email", "e-mail", "courriel"]);
 
-        const rawEmail = getVal(["email", "e-mail", "courriel"]);
-        
-        if (!rawEmail) {
+        if (rawEmail === undefined || rawEmail === null || String(rawEmail).trim() === "") {
           summary.errors++;
           summary.details.push({ row: rowNumber, error: "Email manquant ou colonne 'email' non trouvée" });
           continue;
         }
 
-        // Conversion forcée en string pour éviter les erreurs .toLowerCase() sur des nombres
-        const email = String(rawEmail).toLowerCase().trim();
-        
-        if (!email || !isValidEmail(email)) {
+        // Force string conversion to avoid .toLowerCase() errors on numeric cells
+        normalizedEmail = String(rawEmail).toLowerCase().trim();
+
+        if (!normalizedEmail || !isValidEmail(normalizedEmail)) {
           summary.errors++;
-          summary.details.push({ row: rowNumber, email, error: "Format d'email invalide (ex: exemple@domaine.com)" });
+          summary.details.push({
+            row: rowNumber,
+            email: normalizedEmail,
+            error: "Format d'email invalide (ex: exemple@domaine.com)",
+          });
           continue;
         }
 
-        const safeString = (val: unknown) => (val !== undefined && val !== null) ? String(val).trim() : "";
-
-        const contactData = {
-          lastName: safeString(getVal(["nom", "lastname", "last name", "nom de famille"])),
-          firstName: safeString(getVal(["prenom", "prénom", "firstname", "first name"])),
-          phone: safeString(getVal(["telephone", "téléphone", "phone", "tel"])),
-          email,
-          zipCode: safeString(getVal(["code_postal", "cp", "zipcode", "zip code", "zip"])),
-          city: safeString(getVal(["ville", "city", "commune"])),
-          address: safeString(getVal(["adresse", "address"])),
-        };
+        const updateDoc = buildContactUpsertUpdate(row, normalizedEmail);
 
         const result = await Contact.findOneAndUpdate(
-          { email: contactData.email },
-          { $set: contactData },
-          { upsert: true, new: true, includeResultMetadata: true }
+          { email: normalizedEmail },
+          updateDoc,
+          { upsert: true, new: true, includeResultMetadata: true },
         );
 
         if (result.lastErrorObject?.updatedExisting) {
@@ -230,10 +331,10 @@ export const importContacts = async (req: Request, res: Response) => {
         const error = err as Error;
         res.locals.logger.error(`Erreur lors du traitement d'une ligne d'import:`, { row, error });
         summary.errors++;
-        summary.details.push({ 
-          row: rowNumber, 
-          email: String(row.email || ""), 
-          error: error.message || "Erreur inconnue lors de l'enregistrement" 
+        summary.details.push({
+          row: rowNumber,
+          email: normalizedEmail || String(row.email || ""),
+          error: error.message || "Erreur inconnue lors de l'enregistrement",
         });
       }
     }
