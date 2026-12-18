@@ -123,8 +123,6 @@ describe("email-builder renderer", () => {
 
     expect(html).toContain('lang="fr"');
     expect(html).toContain("background-color:#E11D48;height:6px");
-    expect(html).toContain("background-color:#FFF5F7");
-    expect(html).toContain("Protection animale");
     expect(html).toContain("border-radius:12px");
     expect(html).toContain("https://api.amcoeur.org/assets/amcoeur_logo.jpg");
     expect(html).toContain('href="https://amcoeur.org/don"');

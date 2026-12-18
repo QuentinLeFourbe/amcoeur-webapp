@@ -23,10 +23,8 @@ describe("EmailPreviewFrame", () => {
 
     expect(srcDoc).toContain("<!DOCTYPE html>");
     expect(srcDoc).toContain('lang="fr"');
-    expect(srcDoc).toContain("#FFF5F7");
     expect(srcDoc).toContain("#E11D48");
     expect(srcDoc).toContain("Amcoeur");
-    expect(srcDoc).toContain("Protection animale");
     expect(srcDoc).toContain("Faire un don");
     expect(srcDoc).toContain("https://api.amcoeur.org/assets/amcoeur_logo.jpg");
     expect(srcDoc).toContain("Bonjour les amis");

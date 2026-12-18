@@ -91,18 +91,12 @@ export const EmailLayout = ({
             <Row>
               <Column align="left" style={headerLeftColumn}>
                 <Link href="https://amcoeur.org" style={headerLogoLink}>
-                  <span style={logoBadgeHeader}>
-                    <Img
-                      src={logoSrc}
-                      width="52"
-                      alt="Amcoeur"
-                      style={logoImage}
-                    />
-                  </span>
-                  <span style={headerBrandText}>
-                    <span style={headerBrandName}>Amcoeur</span>
-                    <span style={headerBrandSubtitle}>Protection animale</span>
-                  </span>
+                  <Img
+                    src={logoSrc}
+                    width="72"
+                    alt="Amcoeur"
+                    style={logoImage}
+                  />
                 </Link>
               </Column>
             </Row>
@@ -200,8 +194,8 @@ const accentBar = {
 };
 
 const header = {
-  backgroundColor: '#FFF5F7',
-  borderBottom: '1px solid #FBCFE8',
+  backgroundColor: '#FFFFFF',
+  borderBottom: '1px solid #F3F4F6',
 };
 
 const headerLeftColumn = {
@@ -212,38 +206,6 @@ const headerLeftColumn = {
 const headerLogoLink = {
   display: 'inline-block',
   textDecoration: 'none',
-};
-
-const logoBadgeHeader = {
-  display: 'inline-block',
-  backgroundColor: '#FFFFFF',
-  borderRadius: '10px',
-  padding: '5px 8px',
-  border: '1px solid #FBCFE8',
-  verticalAlign: 'middle' as const,
-};
-
-const headerBrandText = {
-  display: 'inline-block',
-  verticalAlign: 'middle' as const,
-  marginLeft: '12px',
-};
-
-const headerBrandName = {
-  display: 'block',
-  fontFamily: "'Playfair Display', Georgia, 'Times New Roman', serif",
-  fontSize: '18px',
-  lineHeight: '22px',
-  fontWeight: '700',
-  color: '#E11D48',
-};
-
-const headerBrandSubtitle = {
-  display: 'block',
-  fontSize: '11px',
-  lineHeight: '15px',
-  fontWeight: '500',
-  color: '#6B7280',
 };
 
 const logoImage = {
