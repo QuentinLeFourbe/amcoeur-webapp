@@ -29,6 +29,7 @@ describe("jobService", () => {
     expect(job.id).toBe("job-123");
     expect(job.status).toBe("pending");
     expect(job.total).toBe(10);
+    expect(job.repatriated).toBe(0);
     expect(job.failedItems).toEqual([]);
     expect(redisService.setCache).toHaveBeenCalledWith(
       "sync_job_job-123",
@@ -45,6 +46,7 @@ describe("jobService", () => {
       processed: 0,
       added: 0,
       removed: 0,
+      repatriated: 0,
       errors: 0,
       failedItems: [],
       startedAt: new Date("2026-12-12T10:00:00.000Z"),

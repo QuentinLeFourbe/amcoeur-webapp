@@ -18,15 +18,27 @@ import {
   useSyncStatus,
   useSyncWithOVH,
 } from "../hooks/useContacts";
-import { isSyncDryRunResponse, isSyncStartResponse } from "../types";
+import {
+  isSyncDryRunResponse,
+  isSyncStartResponse,
+  SyncOptions,
+} from "../types";
 
 const SYNC_JOB_KEY = "amcoeur_active_sync_job";
 const PURGE_JOB_KEY = "amcoeur_active_purge_job";
+
+const DEFAULT_SYNC_OPTIONS: SyncOptions = {
+  removeUnsubscribed: true,
+  addLocalContacts: true,
+  ovhOnlyAction: "ignore",
+};
 
 function EmailingDashboard() {
   const { t } = useTranslation();
   const [searchQuery, setSearchQuery] = useState("");
   const [showSyncPreview, setShowSyncPreview] = useState(false);
+  const [syncOptions, setSyncOptions] =
+    useState<SyncOptions>(DEFAULT_SYNC_OPTIONS);
   const [emailToRemove, setEmailToRemove] = useState<string | null>(null);
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
   const [alreadyCleanNotice, setAlreadyCleanNotice] = useState(false);
@@ -95,32 +107,41 @@ function EmailingDashboard() {
   };
 
   const handlePrepareSync = () => {
-    syncMutation.mutate(true, {
-      onSuccess: () => setShowSyncPreview(true),
-    });
+    setSyncOptions(DEFAULT_SYNC_OPTIONS);
+    syncMutation.mutate(
+      { dryRun: true },
+      {
+        onSuccess: () => setShowSyncPreview(true),
+      },
+    );
   };
 
   const handleCommitSync = () => {
-    syncMutation.mutate(false, {
-      onSuccess: (data) => {
-        if (isSyncStartResponse(data)) {
-          setActiveJobId(data.jobId);
-          localStorage.setItem(SYNC_JOB_KEY, data.jobId);
-          setIsSyncModalOpen(false);
-        }
-      },
-      onError: (error) => {
-        // Attach to already running job on 409 Conflict
-        if (axios.isAxiosError(error) && error.response?.status === 409) {
-          const responseData = error.response.data as { activeJobId?: string } | undefined;
-          if (responseData?.activeJobId) {
-            setActiveJobId(responseData.activeJobId);
-            localStorage.setItem(SYNC_JOB_KEY, responseData.activeJobId);
+    syncMutation.mutate(
+      { dryRun: false, options: syncOptions },
+      {
+        onSuccess: (data) => {
+          if (isSyncStartResponse(data)) {
+            setActiveJobId(data.jobId);
+            localStorage.setItem(SYNC_JOB_KEY, data.jobId);
             setIsSyncModalOpen(false);
           }
-        }
+        },
+        onError: (error) => {
+          // Attach to already running job on 409 Conflict
+          if (axios.isAxiosError(error) && error.response?.status === 409) {
+            const responseData = error.response.data as
+              | { activeJobId?: string }
+              | undefined;
+            if (responseData?.activeJobId) {
+              setActiveJobId(responseData.activeJobId);
+              localStorage.setItem(SYNC_JOB_KEY, responseData.activeJobId);
+              setIsSyncModalOpen(false);
+            }
+          }
+        },
       },
-    });
+    );
   };
 
   const handleConfirmPurge = () => {
@@ -159,6 +180,7 @@ function EmailingDashboard() {
 
   const handleCancelSync = () => {
     setShowSyncPreview(false);
+    setSyncOptions(DEFAULT_SYNC_OPTIONS);
     syncMutation.reset();
   };
 
@@ -166,6 +188,7 @@ function EmailingDashboard() {
     setActiveJobId(null);
     localStorage.removeItem(SYNC_JOB_KEY);
     setShowSyncPreview(false);
+    setSyncOptions(DEFAULT_SYNC_OPTIONS);
     syncMutation.reset();
   };
 
@@ -185,9 +208,29 @@ function EmailingDashboard() {
 
   const unsubscribedInOvh = stats.audit?.unsubscribedInOvh ?? [];
 
-  const syncSummary = isSyncDryRunResponse(syncMutation.data)
-    ? syncMutation.data.summary
+  const syncBuckets = isSyncDryRunResponse(syncMutation.data)
+    ? syncMutation.data.buckets
     : undefined;
+
+  const plannedAddCount = syncOptions.addLocalContacts
+    ? (syncBuckets?.toAdd.length ?? 0)
+    : 0;
+  const plannedRemoveUnsubCount = syncOptions.removeUnsubscribed
+    ? (syncBuckets?.unsubscribedToRemove.length ?? 0)
+    : 0;
+  const plannedRepatriateCount =
+    syncOptions.ovhOnlyAction === "repatriate_to_local"
+      ? (syncBuckets?.ovhOnly.length ?? 0)
+      : 0;
+  const plannedRemoveOvhOnlyCount =
+    syncOptions.ovhOnlyAction === "remove_from_ovh"
+      ? (syncBuckets?.ovhOnly.length ?? 0)
+      : 0;
+  const plannedTotalActions =
+    plannedAddCount +
+    plannedRemoveUnsubCount +
+    plannedRepatriateCount +
+    plannedRemoveOvhOnlyCount;
 
   const filteredEmails = useMemo(() => {
     if (!searchQuery) return [];
@@ -215,6 +258,8 @@ function EmailingDashboard() {
         <LocalContactsCard
           importMutation={importMutation}
           syncMutation={syncMutation}
+          syncOptions={syncOptions}
+          onChangeSyncOptions={setSyncOptions}
           onImport={handleImport}
           onExport={exportContacts}
           onPrepareSync={handlePrepareSync}
@@ -244,24 +289,50 @@ function EmailingDashboard() {
       <Modal
         isVisible={isSyncModalOpen}
         onClose={() => setIsSyncModalOpen(false)}
-        title="Confirmation d'exportation"
+        title={t("emailing.syncCenter.modal.title")}
         onConfirm={handleCommitSync}
-        confirmText={syncMutation.isPending ? "Export en cours..." : "Lancer l'export"}
+        confirmText={
+          syncMutation.isPending
+            ? t("emailing.syncCenter.modal.confirming")
+            : t("emailing.syncCenter.modal.confirm", {
+                count: plannedTotalActions,
+              })
+        }
         isLoading={syncMutation.isPending}
+        confirmDisabled={plannedTotalActions === 0}
         variant="success"
       >
-        <div className={css({ display: "flex", flexDirection: "column", gap: "1rem" })}>
-          <p>
-            Voulez-vous vraiment exporter ces{" "}
-            <strong>{syncSummary?.toAddCount || 0}</strong> nouveaux contacts vers la liste OVH ?
-          </p>
-          {(syncSummary?.toRemoveCount || 0) > 0 && (
-            <p className={css({ color: "red.400", fontWeight: "bold" })}>
-              Attention : {syncSummary?.toRemoveCount} abonnés désinscrits seront également retirés d'OVH.
+        <div className={css({ display: "flex", flexDirection: "column", gap: "0.75rem" })}>
+          {plannedAddCount > 0 && (
+            <p className={css({ color: "green.400", fontWeight: "600" })}>
+              {t("emailing.syncCenter.modal.summaryAdd", {
+                count: plannedAddCount,
+              })}
+            </p>
+          )}
+          {plannedRemoveUnsubCount > 0 && (
+            <p className={css({ color: "red.400", fontWeight: "600" })}>
+              {t("emailing.syncCenter.modal.summaryRemoveUnsub", {
+                count: plannedRemoveUnsubCount,
+              })}
+            </p>
+          )}
+          {plannedRepatriateCount > 0 && (
+            <p className={css({ color: "#60a5fa", fontWeight: "600" })}>
+              {t("emailing.syncCenter.modal.summaryRepatriate", {
+                count: plannedRepatriateCount,
+              })}
+            </p>
+          )}
+          {plannedRemoveOvhOnlyCount > 0 && (
+            <p className={css({ color: "orange.400", fontWeight: "600" })}>
+              {t("emailing.syncCenter.modal.summaryRemoveOvhOnly", {
+                count: plannedRemoveOvhOnlyCount,
+              })}
             </p>
           )}
           <p className={css({ fontSize: "xs", fontStyle: "italic", color: "rgba(255,255,255,0.5)" })}>
-            Cette action modifiera votre mailing list active chez OVH Cloud.
+            {t("emailing.syncCenter.modal.hint")}
           </p>
         </div>
       </Modal>

@@ -163,3 +163,72 @@ export interface RemoveUnsubscribeResponse {
   message: string;
   email: string;
 }
+
+export const ovhOnlyActionSchema = z.enum([
+  "ignore",
+  "repatriate_to_local",
+  "remove_from_ovh",
+]);
+
+export type OvhOnlyAction = z.infer<typeof ovhOnlyActionSchema>;
+
+export const syncOptionsSchema = z.object({
+  removeUnsubscribed: z.boolean().optional().default(true),
+  addLocalContacts: z.boolean().optional().default(true),
+  ovhOnlyAction: ovhOnlyActionSchema.optional().default("ignore"),
+});
+
+export type SyncOptions = z.infer<typeof syncOptionsSchema>;
+export type SyncOptionsInput = z.input<typeof syncOptionsSchema>;
+
+export type SyncFailedAction = "add" | "remove" | "repatriate";
+
+export interface SyncFailedItem {
+  email: string;
+  action: SyncFailedAction;
+  reason: string;
+}
+
+export interface SyncPreviewBuckets {
+  toAdd: string[];
+  unsubscribedToRemove: string[];
+  ovhOnly: string[];
+  ignoredUnsubscribed: string[];
+  invalidLocalContacts: string[];
+}
+
+export interface SyncSummary {
+  toAddCount: number;
+  toRemoveCount: number;
+  ovhOnlyCount: number;
+  ignoredUnsubscribedCount: number;
+  invalidLocalContactsCount: number;
+  alreadyInOvhCount: number;
+}
+
+export interface SyncDryRunResponse {
+  message: string;
+  fetchedAt: string;
+  summary: SyncSummary;
+  buckets: SyncPreviewBuckets;
+}
+
+export interface SyncStartResponse {
+  message: string;
+  jobId: string;
+}
+
+export type SyncResponse = SyncDryRunResponse | SyncStartResponse;
+
+export interface SyncJobStatus {
+  id: string;
+  status: "pending" | "processing" | "completed" | "failed";
+  total: number;
+  processed: number;
+  added: number;
+  removed: number;
+  repatriated: number;
+  errors: number;
+  failedItems?: SyncFailedItem[];
+  error?: string;
+}

@@ -7,18 +7,24 @@ import { css } from "../../../styled-system/css";
 import Button from "../../global/components/atoms/Button/Button";
 import Card from "../../global/components/atoms/Card/Card";
 import Spinner from "../../global/components/atoms/Spinner/Spinner";
+import { SyncMutationVariables } from "../hooks/useContacts";
 import {
   ContactImportResponse,
   isSyncDryRunResponse,
   SyncJobStatus,
+  SyncOptions,
+  SyncPreviewBuckets,
   SyncResponse,
+  SyncSummary,
 } from "../types";
 import { SyncPreview } from "./SyncPreview";
 import { SyncProgress } from "./SyncProgress";
 
 type LocalContactsCardProps = {
   importMutation: UseMutationResult<ContactImportResponse, Error, File>;
-  syncMutation: UseMutationResult<SyncResponse, Error, boolean>;
+  syncMutation: UseMutationResult<SyncResponse, Error, SyncMutationVariables>;
+  syncOptions: SyncOptions;
+  onChangeSyncOptions: (next: SyncOptions) => void;
   onImport: (file: File) => void;
   onExport: () => void;
   onPrepareSync: () => void;
@@ -40,6 +46,8 @@ const getErrorMessage = (error: Error | null, fallback: string): string => {
 export const LocalContactsCard = ({
   importMutation,
   syncMutation,
+  syncOptions,
+  onChangeSyncOptions,
   onImport,
   onExport,
   onPrepareSync,
@@ -57,17 +65,29 @@ export const LocalContactsCard = ({
     if (file) {
       onImport(file);
     }
-    // Réinitialise l'input pour autoriser la réimportation du même fichier
+    // Reset input so re-importing the same file triggers onChange
     event.target.value = "";
   };
 
-  const syncSummary = isSyncDryRunResponse(syncMutation.data)
+  const syncSummary: SyncSummary = isSyncDryRunResponse(syncMutation.data)
     ? syncMutation.data.summary
     : {
         toAddCount: 0,
         toRemoveCount: 0,
+        ovhOnlyCount: 0,
         ignoredUnsubscribedCount: 0,
+        invalidLocalContactsCount: 0,
         alreadyInOvhCount: 0,
+      };
+
+  const syncBuckets: SyncPreviewBuckets = isSyncDryRunResponse(syncMutation.data)
+    ? syncMutation.data.buckets
+    : {
+        toAdd: [],
+        unsubscribedToRemove: [],
+        ovhOnly: [],
+        ignoredUnsubscribed: [],
+        invalidLocalContacts: [],
       };
 
   return (
@@ -192,6 +212,9 @@ export const LocalContactsCard = ({
             ) : (
               <SyncPreview
                 summary={syncSummary}
+                buckets={syncBuckets}
+                options={syncOptions}
+                onChangeOptions={onChangeSyncOptions}
                 onLaunch={onLaunchSync}
                 onCancel={onCancelSync}
                 isLoading={syncMutation.isPending}

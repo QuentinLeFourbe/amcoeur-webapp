@@ -74,6 +74,7 @@ describe("useContacts emailing hooks", () => {
       processed: 3,
       added: 2,
       removed: 1,
+      repatriated: 0,
       errors: 0,
     });
 
@@ -117,6 +118,7 @@ describe("useContacts emailing hooks", () => {
       processed: 4,
       added: 4,
       removed: 0,
+      repatriated: 0,
       errors: 0,
     });
 
