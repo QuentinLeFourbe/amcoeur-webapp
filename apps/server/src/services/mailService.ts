@@ -238,7 +238,7 @@ export class RoutedMailProvider implements MailProvider {
 
   async verify(): Promise<void> {
     await this.providers.noreply.verify();
-    if (process.env.NEWSLETTER_EMAIL && process.env.NEWSLETTER_EMAIL_PASSWORD) {
+    if (process.env.NEWSLETTER_EMAIL && process.env.NEWSLETTER_PASSWORD) {
       await this.providers.newsletter.verify();
     }
   }
@@ -251,7 +251,7 @@ export const noreplyMailProvider = new OvhSmtpProvider({
 
 export const newsletterMailProvider = new OvhSmtpProvider({
   user: process.env.NEWSLETTER_EMAIL,
-  pass: process.env.NEWSLETTER_EMAIL_PASSWORD,
+  pass: process.env.NEWSLETTER_PASSWORD,
 });
 
 export const defaultMailProvider = new RoutedMailProvider({
