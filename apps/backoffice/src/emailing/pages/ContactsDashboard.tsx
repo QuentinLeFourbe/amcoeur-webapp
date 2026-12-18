@@ -26,6 +26,7 @@ import Modal from "../../global/components/molecules/Modal/Modal";
 import Pagination from "../../global/components/molecules/Pagination/Pagination";
 import { exportContacts } from "../api/contact";
 import { ContactFormModal } from "../components/ContactFormModal";
+import { ContactImportModal } from "../components/ContactImportModal";
 import {
   useDeleteContact,
   useGetContacts,
@@ -67,6 +68,7 @@ function ContactsDashboard() {
 
   // Modals state
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [contactToEdit, setContactToEdit] = useState<EnrichedContact | null>(
     null,
   );
@@ -95,6 +97,7 @@ function ContactsDashboard() {
   const handleImport = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
+      setIsImportModalOpen(false);
       setShowBlacklistedDetails(false);
       setShowImportErrors(false);
       importMutation.mutate(file);
@@ -175,7 +178,7 @@ function ContactsDashboard() {
             />
             <Button
               color="primary"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => setIsImportModalOpen(true)}
               disabled={importMutation.isPending}
             >
               <FileUp size={18} className={css({ marginRight: "0.4rem" })} />
@@ -498,6 +501,13 @@ function ContactsDashboard() {
           setIsFormModalOpen(false);
           setContactToEdit(null);
         }}
+      />
+
+      <ContactImportModal
+        isVisible={isImportModalOpen}
+        isImporting={importMutation.isPending}
+        onClose={() => setIsImportModalOpen(false)}
+        onSelectFile={() => fileInputRef.current?.click()}
       />
 
       <Modal

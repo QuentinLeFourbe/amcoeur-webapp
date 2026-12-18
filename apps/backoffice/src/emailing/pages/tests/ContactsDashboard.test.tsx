@@ -5,6 +5,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as contactApi from "../../api/contact";
+import {
+  buildContactsImportTemplateCsv,
+  CONTACTS_IMPORT_TEMPLATE_FILENAME,
+} from "../../utils/contactsImportTemplate";
 import ContactsDashboard from "../ContactsDashboard";
 
 vi.mock("../../api/contact", () => ({
@@ -206,5 +210,56 @@ describe("ContactsDashboard", () => {
     expect(
       screen.getByText("Ligne 4: bad - Format d'email invalide"),
     ).toBeTruthy();
+  });
+
+  it("opens the import format guide modal, downloads the UTF-8 CSV template, and triggers file selection", async () => {
+    const csv = buildContactsImportTemplateCsv();
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    expect(csv).toContain("nom;prenom;email;telephone;code_postal;ville;adresse");
+    expect(csv).toContain("marie.dupont@exemple.fr");
+
+    const createObjectUrlSpy = vi
+      .spyOn(window.URL, "createObjectURL")
+      .mockReturnValue("blob:mock-template");
+    const revokeObjectUrlSpy = vi
+      .spyOn(window.URL, "revokeObjectURL")
+      .mockImplementation(() => undefined);
+
+    const { container } = renderPage();
+    await screen.findByText("alice@example.com");
+
+    const fileInput = container.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    const inputClickSpy = vi.spyOn(fileInput, "click");
+
+    fireEvent.click(screen.getByText("Importer (CSV/Excel)"));
+
+    expect(
+      await screen.findByText("Importer des contacts (CSV / Excel)"),
+    ).toBeTruthy();
+    expect(screen.getByText("Formats et séparateurs acceptés")).toBeTruthy();
+    expect(screen.getByText("Obligatoire")).toBeTruthy();
+    expect(screen.getByText("Comportement de l'importation")).toBeTruthy();
+
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+
+    fireEvent.click(screen.getByText("Télécharger un modèle CSV"));
+
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+    expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+    expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:mock-template");
+    expect(CONTACTS_IMPORT_TEMPLATE_FILENAME).toBe(
+      "modele_import_contacts.csv",
+    );
+
+    fireEvent.click(screen.getByText("Choisir un fichier"));
+    expect(inputClickSpy).toHaveBeenCalledTimes(1);
+
+    anchorClickSpy.mockRestore();
+    createObjectUrlSpy.mockRestore();
+    revokeObjectUrlSpy.mockRestore();
   });
 });
