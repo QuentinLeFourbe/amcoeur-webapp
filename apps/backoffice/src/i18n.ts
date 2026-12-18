@@ -16,7 +16,8 @@ i18n
   .init({
     fallbackLng: "fr",
     lng: "fr",
-    debug: true,
+    debug: import.meta.env.DEV,
+    showSupportNotice: false,
     resources: {
       fr: {
         translation: frTranslation,
