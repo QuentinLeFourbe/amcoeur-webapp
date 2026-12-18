@@ -395,7 +395,7 @@
       },
       "addButton": "Bouton CTA",
       "buttonBlock": {
-        "presetLabel": "Action Amcoeur / Modèle",
+        "presetLabel": "Bouton CTA",
         "customPreset": "Lien personnalisé",
         "labelLabel": "Texte du bouton",
         "labelPlaceholder": "Ex : Faire un don",

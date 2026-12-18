@@ -134,17 +134,19 @@ const dropdownButtonStyle = css({
   alignItems: "center",
   justifyContent: "space-between",
   width: "100%",
-  padding: "0.75rem 0.25rem",
-  backgroundColor: "transparent",
-  borderBottom: "2px solid",
-  borderColor: "rgba(255, 255, 255, 0.2)",
+  padding: "0.65rem 0.85rem",
+  backgroundColor: "rgba(255, 255, 255, 0.04)",
+  border: "1px solid rgba(255, 255, 255, 0.14)",
+  borderBottom: "2px solid rgba(255, 255, 255, 0.25)",
+  borderRadius: "8px",
   cursor: "pointer",
   color: "white",
   transition: "all 0.3s ease",
   outline: "none",
 
   "&:hover": {
-    borderColor: "rgba(255, 255, 255, 0.4)",
+    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: "rgba(255, 255, 255, 0.35)",
   },
 });
 
