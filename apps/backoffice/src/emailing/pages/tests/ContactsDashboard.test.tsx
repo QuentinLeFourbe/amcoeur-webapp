@@ -279,4 +279,45 @@ describe("ContactsDashboard", () => {
       ),
     ).toBeTruthy();
   });
+
+  it("allows unsubscribing non-unsubscribed local contacts with confirmation modal", async () => {
+    vi.mocked(contactApi.addUnsubscribe).mockResolvedValue({
+      message: "Email ajouté à la liste noire des désinscrits",
+      email: "alice@example.com",
+      alreadyUnsubscribed: false,
+      removedFromOvh: true,
+    });
+
+    renderPage();
+    await screen.findByText("alice@example.com");
+
+    // Visible only for alice (subscribed_ovh) and bob (pending_sync), hidden for claire (unsubscribed)
+    const unsubscribeButtons = screen.getAllByLabelText(
+      "Désinscrire (liste noire RGPD et retrait OVH)",
+    );
+    expect(unsubscribeButtons).toHaveLength(2);
+
+    fireEvent.click(unsubscribeButtons[0]);
+
+    expect(await screen.findByText("Désinscrire le contact")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Voulez-vous vraiment désinscrire alice@example.com de la newsletter ?",
+      ),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Confirmer la désinscription"));
+
+    await waitFor(() => {
+      expect(contactApi.addUnsubscribe).toHaveBeenCalledWith({
+        email: "alice@example.com",
+      });
+    });
+
+    expect(
+      await screen.findByText(
+        "alice@example.com a été ajouté à la liste noire et retiré de la liste OVH.",
+      ),
+    ).toBeTruthy();
+  });
 });

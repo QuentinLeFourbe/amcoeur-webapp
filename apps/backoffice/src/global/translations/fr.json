@@ -99,12 +99,12 @@
       "bulkBar": {
         "selected": "{{count}} abonné(s) sélectionné(s)",
         "repatriate": "Rapatrier en local ({{count}})",
-        "remove": "Retirer d'OVH ({{count}})",
+        "remove": "Désinscrire ({{count}})",
         "clear": "Effacer la sélection"
       },
       "actions": {
         "repatriateTitle": "Rapatrier dans les contacts locaux",
-        "removeTitle": "Retirer de la liste OVH"
+        "unsubscribeTitle": "Désinscrire (retirer d'OVH et ajouter à la liste noire)"
       },
       "feedback": {
         "added": "{{email}} a été ajouté à la liste OVH.",
@@ -127,13 +127,11 @@
         "overrideCheckbox": "Je confirme que cette personne a demandé à se réinscrire (la retire de la liste noire)."
       },
       "removeModal": {
-        "singleTitle": "Retirer un abonné d'OVH",
-        "bulkTitle": "Retirer {{count}} abonné(s) d'OVH",
-        "confirm": "Confirmer le retrait",
-        "ovhOnlyTitle": "Retirer uniquement d'OVH",
-        "ovhOnlyDesc": "Corrige une erreur d'upload ou un doublon sans bloquer l'adresse dans la liste noire.",
-        "blacklistTitle": "Retirer d'OVH et ajouter aux désinscrits",
-        "blacklistDesc": "Ajoute l'adresse à la liste noire RGPD : elle ne sera plus jamais réexportée vers OVH."
+        "singleTitle": "Désinscrire un abonné",
+        "bulkTitle": "Désinscrire {{count}} abonné(s)",
+        "description": "Cette action retirera immédiatement la ou les adresses de la liste OVH et les ajoutera à la liste noire des désinscrits RGPD afin qu'elles ne soient plus jamais réexportées.",
+        "hint": "Les fiches correspondantes dans la base de contacts locale sont conservées.",
+        "confirm": "Confirmer la désinscription"
       }
     },
     "unsubscribesPage": {
@@ -281,6 +279,7 @@
       },
       "actions": {
         "editTitle": "Modifier le contact",
+        "unsubscribeTitle": "Désinscrire (liste noire RGPD et retrait OVH)",
         "deleteTitle": "Supprimer le contact"
       },
       "importFeedback": {
@@ -315,6 +314,18 @@
         "body": "Voulez-vous vraiment supprimer le contact {{email}} ?",
         "hint": "Cette action est définitive pour la base locale.",
         "confirm": "Supprimer"
+      },
+      "unsubscribeModal": {
+        "title": "Désinscrire le contact",
+        "body": "Voulez-vous vraiment désinscrire {{email}} de la newsletter ?",
+        "hint": "Cette adresse sera ajoutée à la liste noire RGPD et retirée immédiatement de la liste OVH si elle y figure. La fiche du contact est conservée dans la base locale.",
+        "confirm": "Confirmer la désinscription"
+      },
+      "unsubscribeFeedback": {
+        "success": "{{email}} a été ajouté à la liste noire des désinscrits.",
+        "successWithOvh": "{{email}} a été ajouté à la liste noire et retiré de la liste OVH.",
+        "alreadyUnsubscribed": "{{email}} figurait déjà dans la liste noire des désinscrits.",
+        "genericError": "Impossible de désinscrire ce contact pour le moment."
       },
       "importGuide": {
         "title": "Importer des contacts (CSV / Excel)",
