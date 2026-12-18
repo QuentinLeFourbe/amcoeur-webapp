@@ -262,4 +262,21 @@ describe("ContactsDashboard", () => {
     createObjectUrlSpy.mockRestore();
     revokeObjectUrlSpy.mockRestore();
   });
+
+  it("displays an error banner when exporting local contacts fails", async () => {
+    vi.mocked(contactApi.exportContacts).mockRejectedValueOnce(
+      new Error("Export failed"),
+    );
+
+    renderPage();
+    await screen.findByText("alice@example.com");
+
+    fireEvent.click(screen.getByText("Exporter CSV"));
+
+    expect(
+      await screen.findByText(
+        "Impossible d'exporter les contacts locaux pour le moment.",
+      ),
+    ).toBeTruthy();
+  });
 });

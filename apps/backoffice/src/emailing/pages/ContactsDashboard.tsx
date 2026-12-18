@@ -78,6 +78,8 @@ function ContactsDashboard() {
   // Import report expandable toggles
   const [showBlacklistedDetails, setShowBlacklistedDetails] = useState(false);
   const [showImportErrors, setShowImportErrors] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const {
     data: contactsData,
@@ -103,6 +105,18 @@ function ContactsDashboard() {
       importMutation.mutate(file);
     }
     event.target.value = "";
+  };
+
+  const handleExport = async () => {
+    setExportError(null);
+    setIsExporting(true);
+    try {
+      await exportContacts();
+    } catch {
+      setExportError(t("emailing.contactsPage.exportError"));
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleOpenCreateModal = () => {
@@ -187,9 +201,16 @@ function ContactsDashboard() {
                 : t("emailing.contactsPage.importButton")}
             </Button>
 
-            <Button color="secondary" onClick={() => void exportContacts()}>
+            <Button
+              color="secondary"
+              onClick={() => void handleExport()}
+              disabled={isExporting}
+              isLoading={isExporting}
+            >
               <FileDown size={18} className={css({ marginRight: "0.4rem" })} />
-              {t("emailing.contactsPage.exportButton")}
+              {isExporting
+                ? t("emailing.contactsPage.exportingButton")
+                : t("emailing.contactsPage.exportButton")}
             </Button>
           </div>
         </div>
@@ -369,6 +390,12 @@ function ContactsDashboard() {
               importMutation.error,
               t("emailing.contactsPage.importFeedback.genericError"),
             )}
+          </div>
+        )}
+
+        {exportError && (
+          <div className={errorBannerStyle} role="alert">
+            {exportError}
           </div>
         )}
 
