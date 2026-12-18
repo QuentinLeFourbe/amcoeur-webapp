@@ -325,16 +325,20 @@ export const sendEmailCampaign = async (
 ): Promise<SendCampaignResponse> => {
   const formData = new FormData();
 
-  // Extract raw File objects for Multer upload
-  campaign.blocks.forEach((block) => {
+  // Extract raw File objects for Multer upload and record the exact image slot of each file
+  // ("<blockIndex>.<imageIndex>") so the server never mixes uploaded and reused images.
+  const fileSlots: string[] = [];
+  campaign.blocks.forEach((block, blockIndex) => {
     if (block.type === "IMAGE") {
-      block.images.forEach((img) => {
+      block.images.forEach((img, imageIndex) => {
         if (img.file) {
           formData.append("files", img.file);
+          fileSlots.push(`${blockIndex}.${imageIndex}`);
         }
       });
     }
   });
+  formData.append("fileSlots", JSON.stringify(fileSlots));
 
   // Serialize campaign payload without File blobs
   const cleanedCampaign = {

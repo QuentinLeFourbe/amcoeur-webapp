@@ -34,6 +34,7 @@ import {
   removeSubscriber,
   removeUnsubscribe,
   repatriateOvhSubscribers,
+  resolveCampaignFileSlots,
   sendCampaign,
   syncWithOVH,
   toCampaignBlockSnapshots,
@@ -1343,6 +1344,7 @@ describe("emailing controller", () => {
               },
             ],
           }),
+          fileSlots: JSON.stringify(["0.0", "0.1"]),
         },
         files: [
           { path: tmpFile1 } as Express.Multer.File,
@@ -1357,6 +1359,151 @@ describe("emailing controller", () => {
       expect(mailService.sendEmail).not.toHaveBeenCalled();
       expect(fs.existsSync(tmpFile1)).toBe(false);
       expect(fs.existsSync(tmpFile2)).toBe(false);
+    });
+
+    it("assigns uploaded files to their explicit image slots when mixing reused URLs and new uploads", async () => {
+      const tmpFile = path.join(os.tmpdir(), `amcoeur-test-slot-${Date.now()}.jpg`);
+      fs.writeFileSync(tmpFile, "new-img");
+
+      vi.mocked(imageProcessingService.processEmailImage).mockResolvedValueOnce({
+        url: "https://api.amcoeur.org/images/processed_new.jpg",
+        path: tmpFile,
+      });
+
+      const req = {
+        body: {
+          campaign: JSON.stringify({
+            subject: "Campagne dupliquée",
+            targetEmail: "tester@example.com",
+            blocks: [
+              { type: EmailBlockType.TITLE, content: "Bonjour" },
+              {
+                type: EmailBlockType.IMAGE,
+                images: [
+                  {
+                    url: "https://api.amcoeur.org/images/existing_1.jpg",
+                    caption: "Conservée",
+                  },
+                  {
+                    url: "blob:http://localhost:3002/preview",
+                    caption: "Nouvelle",
+                  },
+                ],
+              },
+            ],
+          }),
+          fileSlots: JSON.stringify(["1.1"]),
+        },
+        files: [{ path: tmpFile } as Express.Multer.File],
+      } as unknown as Request;
+      const res = createMockResponse();
+
+      await sendCampaign(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(imageProcessingService.processEmailImage).toHaveBeenCalledTimes(1);
+      expect(emailGeneratorService.generateEmailHtml).toHaveBeenCalledWith(
+        [
+          { type: EmailBlockType.TITLE, content: "Bonjour" },
+          {
+            type: EmailBlockType.IMAGE,
+            images: [
+              expect.objectContaining({
+                url: "https://api.amcoeur.org/images/existing_1.jpg",
+                caption: "Conservée",
+              }),
+              expect.objectContaining({
+                url: "https://api.amcoeur.org/images/processed_new.jpg",
+                caption: "Nouvelle",
+              }),
+            ],
+          },
+        ],
+        "Campagne dupliquée",
+        "https://api.amcoeur.org",
+        "https://amcoeur.org/unsubscribe?email=tester%40example.com",
+        "contact@amcoeur.org",
+      );
+      expect(fs.existsSync(tmpFile)).toBe(false);
+    });
+
+    it("returns 400 and cleans up temp files when fileSlots is missing, duplicated, or out of range", async () => {
+      const tmpFile = path.join(os.tmpdir(), `amcoeur-test-badslot-${Date.now()}.jpg`);
+      fs.writeFileSync(tmpFile, "img");
+
+      expect(
+        resolveCampaignFileSlots(undefined, [{ path: tmpFile } as Express.Multer.File]),
+      ).toBeNull();
+      expect(
+        resolveCampaignFileSlots(JSON.stringify(["0.0", "0.0"]), [
+          { path: tmpFile } as Express.Multer.File,
+          { path: tmpFile } as Express.Multer.File,
+        ]),
+      ).toBeNull();
+
+      // Missing fileSlots with uploaded file
+      const missingRes = createMockResponse();
+      await sendCampaign(
+        {
+          body: {
+            campaign: JSON.stringify({
+              subject: "Photos",
+              blocks: [{ type: EmailBlockType.IMAGE, images: [{ caption: "One" }] }],
+            }),
+          },
+          files: [{ path: tmpFile } as Express.Multer.File],
+        } as unknown as Request,
+        missingRes,
+      );
+
+      expect(missingRes.status).toHaveBeenCalledWith(400);
+      expect(mailService.sendEmail).not.toHaveBeenCalled();
+      expect(Campaign.create).not.toHaveBeenCalled();
+      expect(fs.existsSync(tmpFile)).toBe(false);
+
+      // Out-of-range image index (0.5)
+      const tmpFile2 = path.join(os.tmpdir(), `amcoeur-test-outofrange-${Date.now()}.jpg`);
+      fs.writeFileSync(tmpFile2, "img");
+      const outOfRangeRes = createMockResponse();
+      await sendCampaign(
+        {
+          body: {
+            campaign: JSON.stringify({
+              subject: "Photos",
+              blocks: [{ type: EmailBlockType.IMAGE, images: [{ caption: "One" }] }],
+            }),
+            fileSlots: JSON.stringify(["0.5"]),
+          },
+          files: [{ path: tmpFile2 } as Express.Multer.File],
+        } as unknown as Request,
+        outOfRangeRes,
+      );
+
+      expect(outOfRangeRes.status).toHaveBeenCalledWith(400);
+      expect(mailingListService.getMailingListSubscribers).not.toHaveBeenCalled();
+      expect(fs.existsSync(tmpFile2)).toBe(false);
+
+      // Slot pointing to a TITLE block
+      const tmpFile3 = path.join(os.tmpdir(), `amcoeur-test-titleblock-${Date.now()}.jpg`);
+      fs.writeFileSync(tmpFile3, "img");
+      const wrongTypeRes = createMockResponse();
+      await sendCampaign(
+        {
+          body: {
+            campaign: JSON.stringify({
+              subject: "Title",
+              blocks: [{ type: EmailBlockType.TITLE, content: "Bonjour" }],
+            }),
+            fileSlots: JSON.stringify(["0.0"]),
+          },
+          files: [{ path: tmpFile3 } as Express.Multer.File],
+        } as unknown as Request,
+        wrongTypeRes,
+      );
+
+      expect(wrongTypeRes.status).toHaveBeenCalledWith(400);
+      expect(mailService.sendEmail).not.toHaveBeenCalled();
+      expect(fs.existsSync(tmpFile3)).toBe(false);
     });
   });
 

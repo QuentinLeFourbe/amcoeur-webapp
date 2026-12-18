@@ -249,6 +249,52 @@ export const toCampaignBlockSnapshots = (
     return { type: EmailBlockType.TITLE, content: block.content };
   });
 
+/**
+ * Binds uploaded files to their image slots (`"<blockIndex>.<imageIndex>"`).
+ * The client sends `fileSlots` as a JSON array listing one slot per uploaded file,
+ * in the same order as the files. Returns `null` when the mapping is missing,
+ * malformed, inconsistent with the number of files, or contains duplicate slots.
+ */
+export const resolveCampaignFileSlots = (
+  rawSlots: unknown,
+  files: Express.Multer.File[],
+): Map<string, Express.Multer.File> | null => {
+  const fileBySlot = new Map<string, Express.Multer.File>();
+  if (files.length === 0) {
+    return fileBySlot;
+  }
+  if (typeof rawSlots !== "string") {
+    return null;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawSlots);
+  } catch {
+    return null;
+  }
+
+  if (
+    !Array.isArray(parsed) ||
+    parsed.length !== files.length ||
+    !parsed.every(
+      (slot): slot is string =>
+        typeof slot === "string" && /^\d+\.\d+$/.test(slot),
+    )
+  ) {
+    return null;
+  }
+
+  for (const [index, slot] of parsed.entries()) {
+    const file = files[index];
+    if (!file || fileBySlot.has(slot)) {
+      return null;
+    }
+    fileBySlot.set(slot, file);
+  }
+  return fileBySlot;
+};
+
 const resolveSentBy = (res: Response): string | undefined => {
   const user = res.locals?.user as UserServerData | undefined;
   const candidate = user?.email?.trim();
@@ -319,6 +365,29 @@ export const sendCampaign = async (req: Request, res: Response) => {
     }
     resolvedTarget = target;
 
+    // Validate uploaded file slots before querying OVH or processing images
+    const fileBySlot = resolveCampaignFileSlots(req.body?.fileSlots, files);
+    if (!fileBySlot) {
+      return res
+        .status(400)
+        .json({ message: "Association fichiers/images invalide" });
+    }
+    for (const slot of fileBySlot.keys()) {
+      const [rawBlockIndex, rawImageIndex] = slot.split(".");
+      const block = campaignData.blocks[Number(rawBlockIndex)];
+      const imageIndex = Number(rawImageIndex);
+      if (
+        !block ||
+        block.type !== EmailBlockType.IMAGE ||
+        imageIndex < 0 ||
+        imageIndex >= block.images.length
+      ) {
+        return res
+          .status(400)
+          .json({ message: "Association fichiers/images invalide" });
+      }
+    }
+
     // Best-effort recipient count snapshot for history auditing
     if (isTest) {
       recipientCountSnapshot = 1;
@@ -357,23 +426,21 @@ export const sendCampaign = async (req: Request, res: Response) => {
       }
     }
 
-    // 2. Process images sequentially to generate absolute URLs
-    let fileIndex = 0;
+    // 2. Process images to generate absolute URLs; each uploaded file is bound to its explicit slot
     const processedBlocks: EmailBlock[] = [];
 
-    for (const block of campaignData.blocks) {
+    for (const [blockIndex, block] of campaignData.blocks.entries()) {
       if (block.type === EmailBlockType.IMAGE) {
         const imagesCount = block.images.length;
         const targetWidth = Math.floor(600 / imagesCount);
         const processedImages: EmailImageBlock["images"] = [];
 
-        for (const img of block.images) {
-          // If a new file was uploaded for this image slot
-          const currentFile = files[fileIndex];
+        for (const [imageIndex, img] of block.images.entries()) {
+          // If a new file was uploaded for this exact image slot
+          const currentFile = fileBySlot.get(`${blockIndex}.${imageIndex}`);
           if (currentFile) {
             const processed = await processEmailImage(currentFile, targetWidth);
             processedImages.push({ ...img, url: processed.url });
-            fileIndex++;
           } else {
             // Keep existing URL (if it's already an absolute URL)
             processedImages.push(img);
