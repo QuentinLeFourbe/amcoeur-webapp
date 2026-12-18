@@ -1,279 +1,592 @@
-import { Contact } from "@amcoeur/types";
-import { Plus, Search, Trash2 } from "lucide-react";
+import axios from "axios";
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  FileDown,
+  FileUp,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  Users2,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useDebounceValue } from "usehooks-ts";
 
-import { css } from "../../../styled-system/css";
+import { css, cx } from "../../../styled-system/css";
 import Button from "../../global/components/atoms/Button/Button";
+import Card from "../../global/components/atoms/Card/Card";
 import Input from "../../global/components/atoms/Input/Input";
-import Label from "../../global/components/atoms/Label/Label";
 import Spinner from "../../global/components/atoms/Spinner/Spinner";
 import Table from "../../global/components/atoms/Table/Table";
 import Modal from "../../global/components/molecules/Modal/Modal";
 import Pagination from "../../global/components/molecules/Pagination/Pagination";
-import { useCreateContact, useDeleteContact, useGetContacts, useImportContacts } from "../hooks/useContacts";
+import { exportContacts } from "../api/contact";
+import { ContactFormModal } from "../components/ContactFormModal";
+import {
+  useDeleteContact,
+  useGetContacts,
+  useImportContacts,
+} from "../hooks/useContacts";
+import {
+  ContactMailingStatus,
+  ContactMailingStatusFilter,
+  EnrichedContact,
+} from "../types";
+
+const PAGE_LIMIT = 20;
+
+const STATUS_FILTERS: ContactMailingStatusFilter[] = [
+  "all",
+  "subscribed_ovh",
+  "pending_sync",
+  "unsubscribed",
+];
+
+const extractImportError = (error: unknown, fallback: string): string => {
+  if (axios.isAxiosError(error)) {
+    const data: unknown = error.response?.data;
+    if (typeof data === "string" && data.trim()) {
+      return data;
+    }
+  }
+  return fallback;
+};
 
 function ContactsDashboard() {
+  const { t } = useTranslation();
   const [currentPage, setCurrentPage] = useState(1);
   const [search, setSearch] = useState("");
-  const [debouncedSearch] = useDebounceValue(search, 500);
+  const [debouncedSearch] = useDebounceValue(search, 300);
+  const [statusFilter, setStatusFilter] =
+    useState<ContactMailingStatusFilter>("all");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Modals state
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [contactToDelete, setContactToDelete] = useState<Contact | null>(null);
+  const [isFormModalOpen, setIsFormModalOpen] = useState(false);
+  const [contactToEdit, setContactToEdit] = useState<EnrichedContact | null>(
+    null,
+  );
+  const [contactToDelete, setContactToDelete] =
+    useState<EnrichedContact | null>(null);
 
-  // Add form state
-  const [newContact, setNewContact] = useState<Partial<Contact>>({
-    email: "",
-    firstName: "",
-    lastName: "",
-    phone: "",
-    city: "",
-  });
+  // Import report expandable toggles
+  const [showBlacklistedDetails, setShowBlacklistedDetails] = useState(false);
+  const [showImportErrors, setShowImportErrors] = useState(false);
 
-  const { data: contactsData, isPending: isPendingContacts } = useGetContacts(currentPage, 20, debouncedSearch);
+  const {
+    data: contactsData,
+    isPending: isPendingContacts,
+    isFetching,
+    isError,
+    refetch,
+  } = useGetContacts(currentPage, PAGE_LIMIT, debouncedSearch, statusFilter);
+
   const importMutation = useImportContacts();
-  const createMutation = useCreateContact();
   const deleteMutation = useDeleteContact();
 
-  // Reset to page 1 when search changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedSearch]);
+  }, [debouncedSearch, statusFilter]);
 
   const handleImport = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
+      setShowBlacklistedDetails(false);
+      setShowImportErrors(false);
       importMutation.mutate(file);
     }
     event.target.value = "";
   };
 
-  const handleCreate = () => {
-    createMutation.mutate(newContact, {
-      onSuccess: () => {
-        setIsAddModalOpen(false);
-        setNewContact({ email: "", firstName: "", lastName: "", phone: "", city: "" });
-      }
-    });
+  const handleOpenCreateModal = () => {
+    setContactToEdit(null);
+    setIsFormModalOpen(true);
+  };
+
+  const handleOpenEditModal = (contact: EnrichedContact) => {
+    setContactToEdit(contact);
+    setIsFormModalOpen(true);
   };
 
   const handleDelete = () => {
     if (contactToDelete?._id) {
       deleteMutation.mutate(contactToDelete._id, {
-        onSuccess: () => setContactToDelete(null)
+        onSuccess: () => setContactToDelete(null),
       });
     }
   };
 
+  const items = contactsData?.data ?? [];
+  const counts = contactsData?.counts ?? {
+    all: 0,
+    subscribed_ovh: 0,
+    pending_sync: 0,
+    unsubscribed: 0,
+  };
+  const pagination = contactsData?.pagination ?? {
+    total: 0,
+    page: 1,
+    limit: PAGE_LIMIT,
+    pages: 1,
+  };
+
   return (
-    <div className={containerStyle}>
-      <div className={headerStyle}>
-        <div className={css({ display: "flex", alignItems: "center", gap: "1rem" })}>
-          <h2 className={titleStyle}>Base de Contacts</h2>
-        </div>
-        <div className={actionsStyle}>
-          <div className={css({ position: "relative", width: "300px" })}>
+    <Card
+      title={t("emailing.contactsPage.title")}
+      description={
+        isPendingContacts
+          ? t("emailing.header.freshness.loading")
+          : t("emailing.contactsPage.description", {
+              count: counts.all,
+            })
+      }
+      icon={<Users2 size={24} color="#e11d48" />}
+    >
+      <div className={containerStyle}>
+        {/* Toolbar: Search + Add + Import + Export */}
+        <div className={toolbarStyle}>
+          <div className={searchWrapperStyle}>
             <Input
-              placeholder="Rechercher (nom, email...)"
+              placeholder={t("emailing.contactsPage.searchPlaceholder")}
               value={search}
               onChange={(e) => setSearch(e.currentTarget.value)}
             />
-            <div className={searchIconStyle}><Search size={18} /></div>
+            <div className={searchIconStyle}>
+              <Search size={18} />
+            </div>
           </div>
 
-          <Button color="success" onClick={() => setIsAddModalOpen(true)}>
-            <Plus size={18} className={css({ marginRight: "0.5rem" })} />
-            Ajouter un contact
-          </Button>
+          <div className={toolbarActionsStyle}>
+            <Button color="success" onClick={handleOpenCreateModal}>
+              <Plus size={18} className={css({ marginRight: "0.4rem" })} />
+              {t("emailing.contactsPage.addButton")}
+            </Button>
 
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleImport}
-            accept=".csv, .xlsx, .xls"
-            style={{ display: "none" }}
-          />
-          <Button 
-            color="primary" 
-            onClick={() => fileInputRef.current?.click()}
-            disabled={importMutation.isPending}
-          >
-            {importMutation.isPending ? "Importation en cours..." : "Importer (CSV/Excel)"}
-          </Button>
-        </div>
-      </div>
-
-      <div className={css({ marginBottom: "1rem", minHeight: "24px" })}>
-        {/* ... Feedback Import ... */}
-        {importMutation.isPending && (
-          <div className={css({ display: "flex", alignItems: "center", gap: "0.5rem", color: "#e11d48", fontSize: "sm", fontWeight: "bold" })}>
-            <Spinner size={24} color="#e11d48" inline />
-            <span>Importation en cours...</span>
-          </div>
-        )}
-        {/* Rest of feedback (Success/Error) matches what we had before */}
-        {!importMutation.isPending && importMutation.isSuccess && (
-           <div>
-             <div className={css({ color: "green.400", fontSize: "sm", fontWeight: "bold" })}>
-               Importation terminée : {importMutation.data.summary.imported} nouveaux, {importMutation.data.summary.updated} mis à jour.
-             </div>
-             {importMutation.data.summary.errors > 0 && (
-               <div className={css({ color: "orange.400", fontSize: "xs", marginTop: "0.5rem" })}>
-                 {importMutation.data.summary.errors} ligne(s) ignorée(s) :
-                 <ul className={css({ maxHeight: "150px", overflowY: "auto", border: "1px solid", borderColor: "white/10", padding: "0.5rem", borderRadius: "sm", marginTop: "0.25rem" })}>
-                   {importMutation.data.summary.details.map((detail: { row?: number; email?: string; error: string }, index: number) => (
-                     <li key={index}>
-                       Ligne {detail.row}: {detail.email ? `${detail.email} - ` : ""}{detail.error}
-                     </li>
-                   ))}
-                 </ul>
-               </div>
-             )}
-           </div>
-        )}
-        {!importMutation.isPending && importMutation.isError && (
-          <div className={css({ color: "red.400", fontSize: "sm", padding: "1rem", border: "1px solid red", borderRadius: "md" })}>
-            Erreur : {(importMutation.error as { response?: { data?: string } })?.response?.data || "Impossible d'importer le fichier"}
-          </div>
-        )}
-      </div>
-
-      {isPendingContacts ? (
-        <Spinner />
-      ) : (
-        <>
-          <div className={css({ display: "flex", justifyContent: "space-between", alignItems: "center" })}>
-            <div>{contactsData?.pagination.total || 0} contacts trouvés</div>
-          </div>
-          <Table>
-            <thead>
-              <tr>
-                <th>Nom</th>
-                <th>Prénom</th>
-                <th>Email</th>
-                <th>Ville</th>
-                <th>Date d'ajout</th>
-                <th style={{ width: "50px" }}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {contactsData?.data.map((contact: Contact) => (
-                <tr key={contact.email}>
-                  <td>{contact.lastName}</td>
-                  <td>{contact.firstName}</td>
-                  <td>{contact.email}</td>
-                  <td>{contact.city}</td>
-                  <td>{new Date(contact.createdAt).toLocaleDateString("fr-FR")}</td>
-                  <td>
-                    <button 
-                      onClick={() => setContactToDelete(contact)} 
-                      className={removeButtonStyle}
-                      title="Supprimer le contact"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-          
-          <div className={css({ display: "flex", justifyContent: "center", marginTop: "2rem" })}>
-            <Pagination
-              currentPage={currentPage}
-              setPage={setCurrentPage}
-              totalPages={contactsData?.pagination.pages || 1}
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleImport}
+              accept=".csv, .xlsx, .xls"
+              style={{ display: "none" }}
             />
-          </div>
-        </>
-      )}
+            <Button
+              color="primary"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={importMutation.isPending}
+            >
+              <FileUp size={18} className={css({ marginRight: "0.4rem" })} />
+              {importMutation.isPending
+                ? t("emailing.contactsPage.importingButton")
+                : t("emailing.contactsPage.importButton")}
+            </Button>
 
-      {/* Modal Ajout */}
-      <Modal
-        isVisible={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        title="Nouveau Contact"
-        onConfirm={handleCreate}
-        confirmText="Créer"
-        isLoading={createMutation.isPending}
-      >
-        <div className={css({ display: "flex", flexDirection: "column", gap: "1rem" })}>
-          {createMutation.isError && (
-            <div className={css({ color: "red.400", fontSize: "xs" })}>
-              {(createMutation.error as { response?: { data?: string } })?.response?.data || "Une erreur est survenue"}
+            <Button color="secondary" onClick={() => void exportContacts()}>
+              <FileDown size={18} className={css({ marginRight: "0.4rem" })} />
+              {t("emailing.contactsPage.exportButton")}
+            </Button>
+          </div>
+        </div>
+
+        {/* Mailing status filter chips */}
+        <div
+          className={chipsRowStyle}
+          role="group"
+          aria-label={t("emailing.contactsPage.columns.mailingStatus")}
+        >
+          {STATUS_FILTERS.map((option) => {
+            const isActive = statusFilter === option;
+            const count = counts[option];
+            return (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => {
+                  setCurrentPage(1);
+                  setStatusFilter(option);
+                }}
+                className={cx(chipStyle, getChipToneStyle(option, isActive))}
+              >
+                <span>{t(`emailing.contactsPage.filters.${option}`)}</span>
+                <span className={chipCountStyle}>{count}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* OVH availability notice */}
+        {contactsData && contactsData.ovhStatusAvailable === false && (
+          <div className={warningBannerStyle} role="status">
+            <AlertTriangle size={16} />
+            <span>{t("emailing.contactsPage.ovhStatusUnavailable")}</span>
+          </div>
+        )}
+
+        {/* Import feedback section */}
+        {importMutation.isPending && (
+          <div className={importingRowStyle}>
+            <Spinner size={20} color="#e11d48" inline />
+            <span>{t("emailing.contactsPage.importFeedback.inProgress")}</span>
+          </div>
+        )}
+
+        {!importMutation.isPending &&
+          importMutation.isSuccess &&
+          importMutation.data && (
+            <div className={importSummaryBoxStyle} role="status">
+              <div className={css({ color: "green.400", fontSize: "sm", fontWeight: "bold" })}>
+                {t("emailing.contactsPage.importFeedback.success", {
+                  imported: importMutation.data.summary.imported,
+                  updated: importMutation.data.summary.updated,
+                })}
+              </div>
+
+              {importMutation.data.summary.blacklistedCount > 0 && (
+                <div className={blacklistedNoticeStyle}>
+                  <div className={noticeHeaderStyle}>
+                    <div className={css({ display: "flex", alignItems: "center", gap: "0.45rem" })}>
+                      <AlertTriangle size={15} />
+                      <span>
+                        {t(
+                          "emailing.contactsPage.importFeedback.blacklistedWarning",
+                          {
+                            count: importMutation.data.summary.blacklistedCount,
+                          },
+                        )}
+                      </span>
+                    </div>
+                    {importMutation.data.summary.blacklistedEmails.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShowBlacklistedDetails((prev) => !prev)
+                        }
+                        className={toggleDetailButtonStyle}
+                      >
+                        {showBlacklistedDetails ? (
+                          <>
+                            <ChevronUp size={14} />
+                            <span>
+                              {t(
+                                "emailing.contactsPage.importFeedback.hideBlacklisted",
+                              )}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown size={14} />
+                            <span>
+                              {t(
+                                "emailing.contactsPage.importFeedback.showBlacklisted",
+                                {
+                                  count:
+                                    importMutation.data.summary
+                                      .blacklistedCount,
+                                },
+                              )}
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                  {showBlacklistedDetails && (
+                    <ul className={detailListStyle}>
+                      {importMutation.data.summary.blacklistedEmails.map(
+                        (email) => (
+                          <li key={email} className={css({ fontFamily: "mono" })}>
+                            {email}
+                          </li>
+                        ),
+                      )}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              {importMutation.data.summary.errors > 0 && (
+                <div className={importErrorsNoticeStyle}>
+                  <div className={noticeHeaderStyle}>
+                    <span>
+                      {t("emailing.contactsPage.importFeedback.errorsCount", {
+                        count: importMutation.data.summary.errors,
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowImportErrors((prev) => !prev)}
+                      className={toggleDetailButtonStyle}
+                    >
+                      {showImportErrors ? (
+                        <>
+                          <ChevronUp size={14} />
+                          <span>
+                            {t("emailing.contactsPage.importFeedback.hideErrors")}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown size={14} />
+                          <span>
+                            {t("emailing.contactsPage.importFeedback.showErrors", {
+                              count: importMutation.data.summary.errors,
+                            })}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  {showImportErrors && (
+                    <ul className={detailListStyle}>
+                      {importMutation.data.summary.details.map(
+                        (detail, index) => (
+                          <li key={index}>
+                            {detail.row
+                              ? `${t("emailing.contactsPage.importFeedback.rowLabel", { row: detail.row })}: `
+                              : ""}
+                            {detail.email ? `${detail.email} - ` : ""}
+                            {detail.error}
+                          </li>
+                        ),
+                      )}
+                    </ul>
+                  )}
+                </div>
+              )}
             </div>
           )}
-          <div>
-            <Label>Email *</Label>
-            <Input 
-              value={newContact.email} 
-              onChange={(e) => setNewContact({...newContact, email: e.currentTarget.value})}
-              placeholder="exemple@email.com"
-            />
-          </div>
-          <div className={css({ display: "flex", gap: "1rem" })}>
-            <div className={css({ flex: 1 })}>
-              <Label>Prénom</Label>
-              <Input 
-                value={newContact.firstName} 
-                onChange={(e) => setNewContact({...newContact, firstName: e.currentTarget.value})}
-              />
-            </div>
-            <div className={css({ flex: 1 })}>
-              <Label>Nom</Label>
-              <Input 
-                value={newContact.lastName} 
-                onChange={(e) => setNewContact({...newContact, lastName: e.currentTarget.value})}
-              />
-            </div>
-          </div>
-          <div className={css({ display: "flex", gap: "1rem" })}>
-            <div className={css({ flex: 1 })}>
-              <Label>Téléphone</Label>
-              <Input 
-                value={newContact.phone} 
-                onChange={(e) => setNewContact({...newContact, phone: e.currentTarget.value})}
-              />
-            </div>
-            <div className={css({ flex: 1 })}>
-              <Label>Ville</Label>
-              <Input 
-                value={newContact.city} 
-                onChange={(e) => setNewContact({...newContact, city: e.currentTarget.value})}
-              />
-            </div>
-          </div>
-        </div>
-      </Modal>
 
-      {/* Modal Suppression */}
+        {!importMutation.isPending && importMutation.isError && (
+          <div className={errorBannerStyle} role="alert">
+            {extractImportError(
+              importMutation.error,
+              t("emailing.contactsPage.importFeedback.genericError"),
+            )}
+          </div>
+        )}
+
+        {/* Contacts table / loading / error / empty */}
+        {isPendingContacts ? (
+          <div className={loadingWrapperStyle}>
+            <Spinner color="amcoeurRose" />
+          </div>
+        ) : isError ? (
+          <div className={errorStateStyle} role="alert">
+            <div className={errorStateMessageStyle}>
+              <AlertTriangle size={18} />
+              <span>{t("emailing.contactsPage.loadError")}</span>
+            </div>
+            <Button
+              color="secondary"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+            >
+              <RefreshCw
+                size={16}
+                className={css({ marginRight: "0.4rem" })}
+              />
+              {t("emailing.contactsPage.retry")}
+            </Button>
+          </div>
+        ) : (
+          <>
+            <div className={resultsMetaStyle}>
+              <span>
+                {t("emailing.contactsPage.resultsCount", {
+                  count: pagination.total,
+                })}
+              </span>
+              {isFetching && <Spinner size={16} color="amcoeurRose" inline />}
+            </div>
+
+            {items.length === 0 ? (
+              <div className={emptyStateStyle}>
+                {t("emailing.contactsPage.empty")}
+              </div>
+            ) : (
+              <Table>
+                <thead>
+                  <tr>
+                    <th>{t("emailing.contactsPage.columns.lastName")}</th>
+                    <th>{t("emailing.contactsPage.columns.firstName")}</th>
+                    <th>{t("emailing.contactsPage.columns.email")}</th>
+                    <th>{t("emailing.contactsPage.columns.city")}</th>
+                    <th>{t("emailing.contactsPage.columns.mailingStatus")}</th>
+                    <th>{t("emailing.contactsPage.columns.createdAt")}</th>
+                    <th style={{ width: "96px" }}>
+                      {t("emailing.contactsPage.columns.actions")}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((contact) => (
+                    <tr key={contact._id ?? contact.email}>
+                      <td>{contact.lastName || "—"}</td>
+                      <td>{contact.firstName || "—"}</td>
+                      <td className={emailCellStyle}>{contact.email}</td>
+                      <td>{contact.city || "—"}</td>
+                      <td>
+                        <span
+                          className={cx(
+                            statusBadgeStyle,
+                            getStatusBadgeStyle(contact.mailingStatus),
+                          )}
+                        >
+                          {t(
+                            `emailing.contactsPage.statuses.${contact.mailingStatus}`,
+                          )}
+                        </span>
+                      </td>
+                      <td>
+                        {new Date(contact.createdAt).toLocaleDateString("fr-FR")}
+                      </td>
+                      <td>
+                        <div className={rowActionsStyle}>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditModal(contact)}
+                            className={editButtonStyle}
+                            title={t("emailing.contactsPage.actions.editTitle")}
+                            aria-label={t(
+                              "emailing.contactsPage.actions.editTitle",
+                            )}
+                          >
+                            <Pencil size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setContactToDelete(contact)}
+                            className={removeButtonStyle}
+                            title={t(
+                              "emailing.contactsPage.actions.deleteTitle",
+                            )}
+                            aria-label={t(
+                              "emailing.contactsPage.actions.deleteTitle",
+                            )}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+
+            {pagination.pages > 1 && (
+              <div className={paginationWrapperStyle}>
+                <Pagination
+                  currentPage={pagination.page}
+                  setPage={setCurrentPage}
+                  totalPages={pagination.pages}
+                />
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      <ContactFormModal
+        isVisible={isFormModalOpen}
+        contactToEdit={contactToEdit}
+        onClose={() => {
+          setIsFormModalOpen(false);
+          setContactToEdit(null);
+        }}
+      />
+
       <Modal
-        isVisible={!!contactToDelete}
+        isVisible={Boolean(contactToDelete)}
         onClose={() => setContactToDelete(null)}
-        title="Supprimer le contact"
+        title={t("emailing.contactsPage.deleteModal.title")}
         onConfirm={handleDelete}
-        confirmText="Supprimer"
+        confirmText={t("emailing.contactsPage.deleteModal.confirm")}
         variant="danger"
         isLoading={deleteMutation.isPending}
       >
-        <p>Voulez-vous vraiment supprimer le contact <strong>{contactToDelete?.email}</strong> ?</p>
-        <p className={css({ marginTop: "0.5rem", fontSize: "xs", color: "rgba(255,255,255,0.4)" })}>
-          Cette action est définitive pour la base locale.
+        <p>
+          {t("emailing.contactsPage.deleteModal.body", {
+            email: contactToDelete?.email ?? "",
+          })}
+        </p>
+        <p className={css({ marginTop: "0.5rem", fontSize: "xs", color: "rgba(255,255,255,0.45)" })}>
+          {t("emailing.contactsPage.deleteModal.hint")}
         </p>
       </Modal>
-    </div>
+    </Card>
   );
 }
+
+const getChipToneStyle = (
+  option: ContactMailingStatusFilter,
+  isActive: boolean,
+) => {
+  if (!isActive) {
+    return "";
+  }
+  switch (option) {
+    case "subscribed_ovh":
+      return css({
+        backgroundColor: "rgba(16, 185, 129, 0.22)",
+        borderColor: "#10b981",
+        color: "#a7f3d0",
+      });
+    case "pending_sync":
+      return css({
+        backgroundColor: "rgba(245, 158, 11, 0.22)",
+        borderColor: "#f59e0b",
+        color: "#fde68a",
+      });
+    case "unsubscribed":
+      return css({
+        backgroundColor: "rgba(239, 68, 68, 0.25)",
+        borderColor: "#ef4444",
+        color: "#fecaca",
+      });
+    default:
+      return css({
+        backgroundColor: "rgba(225, 29, 72, 0.22)",
+        borderColor: "amcoeurRose",
+        color: "white",
+      });
+  }
+};
+
+const getStatusBadgeStyle = (status: ContactMailingStatus) => {
+  switch (status) {
+    case "subscribed_ovh":
+      return css({
+        backgroundColor: "rgba(16, 185, 129, 0.16)",
+        borderColor: "rgba(16, 185, 129, 0.4)",
+        color: "#6ee7b7",
+      });
+    case "pending_sync":
+      return css({
+        backgroundColor: "rgba(245, 158, 11, 0.16)",
+        borderColor: "rgba(245, 158, 11, 0.45)",
+        color: "#fcd34d",
+      });
+    case "unsubscribed":
+      return css({
+        backgroundColor: "rgba(239, 68, 68, 0.18)",
+        borderColor: "rgba(239, 68, 68, 0.45)",
+        color: "#fca5a5",
+      });
+  }
+};
 
 const containerStyle = css({
   display: "flex",
   flexDirection: "column",
-  gap: "2rem",
+  gap: "1.25rem",
 });
 
-const headerStyle = css({
+const toolbarStyle = css({
   display: "flex",
   flexWrap: "wrap",
   justifyContent: "space-between",
@@ -281,16 +594,10 @@ const headerStyle = css({
   gap: "1rem",
 });
 
-const titleStyle = css({
-  fontSize: "xl",
-  fontWeight: "bold",
-  color: "white",
-});
-
-const actionsStyle = css({
-  display: "flex",
-  flexWrap: "wrap",
-  gap: "1rem",
+const searchWrapperStyle = css({
+  position: "relative",
+  flex: "1 1 260px",
+  maxWidth: "380px",
 });
 
 const searchIconStyle = css({
@@ -298,22 +605,246 @@ const searchIconStyle = css({
   right: "12px",
   top: "50%",
   transform: "translateY(-50%)",
-  color: "rgba(255,255,255,0.2)",
+  color: "rgba(255, 255, 255, 0.3)",
   pointerEvents: "none",
+});
+
+const toolbarActionsStyle = css({
+  display: "flex",
+  flexWrap: "wrap",
+  gap: "0.65rem",
+});
+
+const chipsRowStyle = css({
+  display: "flex",
+  flexWrap: "wrap",
+  gap: "0.6rem",
+});
+
+const chipStyle = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.5rem",
+  padding: "0.45rem 0.9rem",
+  borderRadius: "9999px",
+  border: "1px solid rgba(255, 255, 255, 0.12)",
+  backgroundColor: "rgba(255, 255, 255, 0.04)",
+  color: "rgba(255, 255, 255, 0.78)",
+  fontSize: "xs",
+  fontWeight: "600",
+  cursor: "pointer",
+  transition: "all 0.2s",
+  "&:hover": {
+    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    color: "white",
+  },
+});
+
+const chipCountStyle = css({
+  padding: "0.1rem 0.45rem",
+  borderRadius: "9999px",
+  backgroundColor: "rgba(0, 0, 0, 0.28)",
+  fontSize: "11px",
+  fontWeight: "700",
+});
+
+const warningBannerStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "0.6rem",
+  padding: "0.75rem 1rem",
+  borderRadius: "10px",
+  backgroundColor: "rgba(245, 158, 11, 0.12)",
+  border: "1px solid rgba(245, 158, 11, 0.35)",
+  color: "#fde68a",
+  fontSize: "xs",
+});
+
+const importingRowStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "0.5rem",
+  color: "#e11d48",
+  fontSize: "sm",
+  fontWeight: "bold",
+});
+
+const importSummaryBoxStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.65rem",
+  padding: "0.95rem 1.1rem",
+  borderRadius: "12px",
+  backgroundColor: "rgba(255, 255, 255, 0.03)",
+  border: "1px solid rgba(255, 255, 255, 0.08)",
+});
+
+const blacklistedNoticeStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.45rem",
+  padding: "0.7rem 0.85rem",
+  borderRadius: "10px",
+  backgroundColor: "rgba(245, 158, 11, 0.1)",
+  border: "1px solid rgba(245, 158, 11, 0.35)",
+  color: "#fde68a",
+  fontSize: "xs",
+});
+
+const importErrorsNoticeStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.45rem",
+  padding: "0.7rem 0.85rem",
+  borderRadius: "10px",
+  backgroundColor: "rgba(239, 68, 68, 0.1)",
+  border: "1px solid rgba(239, 68, 68, 0.3)",
+  color: "#fca5a5",
+  fontSize: "xs",
+});
+
+const noticeHeaderStyle = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "0.5rem",
+});
+
+const toggleDetailButtonStyle = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.3rem",
+  background: "transparent",
+  border: "none",
+  color: "inherit",
+  fontSize: "xs",
+  fontWeight: "600",
+  cursor: "pointer",
+  textDecoration: "underline",
+});
+
+const detailListStyle = css({
+  margin: 0,
+  padding: "0.5rem 0.75rem",
+  listStyle: "none",
+  maxHeight: "150px",
+  overflowY: "auto",
+  borderRadius: "8px",
+  backgroundColor: "rgba(0, 0, 0, 0.25)",
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.25rem",
+});
+
+const errorBannerStyle = css({
+  color: "#fca5a5",
+  fontSize: "sm",
+  padding: "0.85rem 1rem",
+  border: "1px solid rgba(239, 68, 68, 0.4)",
+  backgroundColor: "rgba(239, 68, 68, 0.1)",
+  borderRadius: "10px",
+});
+
+const loadingWrapperStyle = css({
+  display: "flex",
+  justifyContent: "center",
+  padding: "2.5rem",
+});
+
+const errorStateStyle = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "1rem",
+  padding: "1.25rem 1.5rem",
+  borderRadius: "12px",
+  backgroundColor: "rgba(239, 68, 68, 0.1)",
+  border: "1px solid rgba(239, 68, 68, 0.35)",
+  color: "#fca5a5",
+  fontSize: "sm",
+});
+
+const errorStateMessageStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "0.6rem",
+  fontWeight: "600",
+});
+
+const resultsMetaStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "0.6rem",
+  fontSize: "xs",
+  color: "rgba(255, 255, 255, 0.55)",
+});
+
+const emptyStateStyle = css({
+  padding: "2.5rem 1.5rem",
+  textAlign: "center",
+  color: "rgba(255, 255, 255, 0.45)",
+  fontSize: "sm",
+  borderRadius: "12px",
+  border: "1px dashed rgba(255, 255, 255, 0.12)",
+});
+
+const emailCellStyle = css({
+  fontFamily: "mono",
+  fontSize: "sm!",
+  wordBreak: "break-all",
+});
+
+const statusBadgeStyle = css({
+  display: "inline-flex",
+  alignItems: "center",
+  padding: "0.25rem 0.65rem",
+  borderRadius: "9999px",
+  border: "1px solid transparent",
+  fontSize: "xs",
+  fontWeight: "600",
+  whiteSpace: "nowrap",
+});
+
+const rowActionsStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "0.4rem",
+});
+
+const editButtonStyle = css({
+  background: "transparent",
+  border: "none",
+  color: "rgba(255, 255, 255, 0.45)",
+  cursor: "pointer",
+  padding: "6px",
+  borderRadius: "6px",
+  transition: "all 0.2s",
+  "&:hover": {
+    color: "white",
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
+  },
 });
 
 const removeButtonStyle = css({
   background: "transparent",
   border: "none",
-  color: "rgba(255, 255, 255, 0.3)",
+  color: "rgba(255, 255, 255, 0.4)",
   cursor: "pointer",
-  padding: "4px",
-  borderRadius: "4px",
+  padding: "6px",
+  borderRadius: "6px",
   transition: "all 0.2s",
   "&:hover": {
     color: "#f87171",
-    backgroundColor: "rgba(239, 68, 68, 0.1)",
-  }
+    backgroundColor: "rgba(239, 68, 68, 0.15)",
+  },
+});
+
+const paginationWrapperStyle = css({
+  display: "flex",
+  justifyContent: "center",
+  marginTop: "0.5rem",
 });
 
 export default ContactsDashboard;

@@ -21,24 +21,28 @@ import {
   repatriateOvhSubscribers,
   sendEmailCampaign,
   syncWithOVH,
+  updateContact,
 } from "../api/contact";
 import {
   AddOvhSubscriberRequest,
   AddUnsubscribeRequest,
   BulkRemoveOvhSubscribersRequest,
+  ContactMailingStatusFilter,
   OvhSubscriberFilter,
   RepatriateOvhSubscribersRequest,
   SyncOptionsInput,
+  UpdateContactRequest,
 } from "../types";
 
 export const useGetContacts = (
   page: number,
   limit: number,
   search = "",
+  status: ContactMailingStatusFilter = "all",
 ) => {
   return useQuery({
-    queryKey: ["contacts", page, limit, search],
-    queryFn: () => getContacts(page, limit, search),
+    queryKey: ["contacts", page, limit, search, status],
+    queryFn: () => getContacts(page, limit, search, status),
   });
 };
 
@@ -49,6 +53,20 @@ export const useCreateContact = () => {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["contacts"] });
       void queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
+      void queryClient.invalidateQueries({ queryKey: ["ovh-subscribers"] });
+    },
+  });
+};
+
+export const useUpdateContact = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: UpdateContactRequest }) =>
+      updateContact(id, data),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["contacts"] });
+      void queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
+      void queryClient.invalidateQueries({ queryKey: ["ovh-subscribers"] });
     },
   });
 };
@@ -60,6 +78,7 @@ export const useDeleteContact = () => {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["contacts"] });
       void queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
+      void queryClient.invalidateQueries({ queryKey: ["ovh-subscribers"] });
     },
   });
 };
@@ -241,6 +260,7 @@ export const useImportContacts = () => {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["contacts"] });
       void queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
+      void queryClient.invalidateQueries({ queryKey: ["ovh-subscribers"] });
     },
   });
 };

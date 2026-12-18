@@ -7,6 +7,13 @@ import {
   BulkRemoveOvhSubscribersRequest,
   BulkRemoveOvhSubscribersResponse,
   Contact,
+  ContactImportErrorDetail,
+  ContactImportResponse,
+  ContactImportSummary,
+  ContactMailingStatus,
+  ContactMailingStatusCounts,
+  ContactMailingStatusFilter,
+  EnrichedContact,
   MailingListStatsResponse,
   OvhHealthAudit,
   OvhOnlyAction,
@@ -14,6 +21,7 @@ import {
   OvhSubscriberItem,
   OvhSubscribersCounts,
   OvhSubscriberStatus,
+  PaginatedContactsResponse,
   PaginatedOvhSubscribersResponse,
   PaginatedUnsubscribesResponse,
   PurgeUnsubscribedResponse,
@@ -32,6 +40,7 @@ import {
   SyncSummary,
   UnsubscribeItem,
   UnsubscribesCounts,
+  UpdateContactRequest,
 } from "@amcoeur/types";
 
 export type {
@@ -42,6 +51,14 @@ export type {
   AddUnsubscribeResponse,
   BulkRemoveOvhSubscribersRequest,
   BulkRemoveOvhSubscribersResponse,
+  Contact,
+  ContactImportErrorDetail,
+  ContactImportResponse,
+  ContactImportSummary,
+  ContactMailingStatus,
+  ContactMailingStatusCounts,
+  ContactMailingStatusFilter,
+  EnrichedContact,
   MailingListStatsResponse,
   OvhHealthAudit,
   OvhOnlyAction,
@@ -49,6 +66,7 @@ export type {
   OvhSubscriberItem,
   OvhSubscribersCounts,
   OvhSubscriberStatus,
+  PaginatedContactsResponse,
   PaginatedOvhSubscribersResponse,
   PaginatedUnsubscribesResponse,
   PurgeUnsubscribedResponse,
@@ -67,35 +85,8 @@ export type {
   SyncSummary,
   UnsubscribeItem,
   UnsubscribesCounts,
+  UpdateContactRequest,
 };
-
-export interface PaginatedContactsResponse {
-  data: Contact[];
-  pagination: {
-    total: number;
-    page: number;
-    limit: number;
-    pages: number;
-  };
-}
-
-export interface ContactImportErrorDetail {
-  row?: number;
-  email?: string;
-  error: string;
-}
-
-export interface ContactImportSummary {
-  imported: number;
-  updated: number;
-  errors: number;
-  details: ContactImportErrorDetail[];
-}
-
-export interface ContactImportResponse {
-  message: string;
-  summary: ContactImportSummary;
-}
 
 export const isSyncDryRunResponse = (
   data: SyncResponse | undefined,

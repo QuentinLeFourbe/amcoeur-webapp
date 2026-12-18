@@ -27,6 +27,7 @@ vi.mock("../../api/contact", () => ({
   repatriateOvhSubscribers: vi.fn(),
   sendEmailCampaign: vi.fn(),
   syncWithOVH: vi.fn(),
+  updateContact: vi.fn(),
 }));
 
 const renderPage = () => {

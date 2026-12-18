@@ -240,6 +240,77 @@
           "repatriate": "Rapatriement"
         }
       }
+    },
+    "contactsPage": {
+      "title": "Base de contacts locaux",
+      "description": "{{count}} contact(s) enregistré(s) dans la base locale.",
+      "searchPlaceholder": "Rechercher par nom, prénom ou email...",
+      "addButton": "Ajouter un contact",
+      "importButton": "Importer (CSV/Excel)",
+      "importingButton": "Importation en cours...",
+      "exportButton": "Exporter CSV",
+      "resultsCount": "{{count}} contact(s) affiché(s)",
+      "empty": "Aucun contact local ne correspond à ces critères.",
+      "loadError": "Impossible de charger les contacts locaux pour le moment.",
+      "retry": "Réessayer",
+      "ovhStatusUnavailable": "Statut OVH temporairement indisponible : les contacts non désinscrits sont affichés comme en attente.",
+      "filters": {
+        "all": "Tous",
+        "subscribed_ovh": "Abonnés sur OVH",
+        "pending_sync": "En attente de synchro",
+        "unsubscribed": "Désinscrits"
+      },
+      "statuses": {
+        "subscribed_ovh": "Abonné sur OVH",
+        "pending_sync": "En attente",
+        "unsubscribed": "Désinscrit"
+      },
+      "columns": {
+        "lastName": "Nom",
+        "firstName": "Prénom",
+        "email": "Email",
+        "city": "Ville",
+        "mailingStatus": "Statut mailing",
+        "createdAt": "Date d'ajout",
+        "actions": "Actions"
+      },
+      "actions": {
+        "editTitle": "Modifier le contact",
+        "deleteTitle": "Supprimer le contact"
+      },
+      "importFeedback": {
+        "inProgress": "Importation en cours...",
+        "success": "Importation terminée : {{imported}} nouveau(x), {{updated}} mis à jour.",
+        "blacklistedWarning": "{{count}} contact(s) importé(s) figurent dans la liste noire des désinscrits et ne seront pas synchronisés vers OVH.",
+        "showBlacklisted": "Voir les désinscrits ({{count}})",
+        "hideBlacklisted": "Masquer les désinscrits",
+        "errorsCount": "{{count}} ligne(s) ignorée(s)",
+        "showErrors": "Voir le détail des erreurs ({{count}})",
+        "hideErrors": "Masquer les erreurs",
+        "rowLabel": "Ligne {{row}}",
+        "genericError": "Impossible d'importer le fichier"
+      },
+      "formModal": {
+        "createTitle": "Nouveau contact",
+        "editTitle": "Modifier le contact",
+        "createConfirm": "Créer",
+        "editConfirm": "Enregistrer",
+        "emailLabel": "Email *",
+        "emailPlaceholder": "exemple@domaine.fr",
+        "firstNameLabel": "Prénom",
+        "lastNameLabel": "Nom",
+        "phoneLabel": "Téléphone",
+        "zipCodeLabel": "Code postal",
+        "cityLabel": "Ville",
+        "addressLabel": "Adresse",
+        "genericError": "Une erreur est survenue lors de l'enregistrement."
+      },
+      "deleteModal": {
+        "title": "Supprimer le contact",
+        "body": "Voulez-vous vraiment supprimer le contact {{email}} ?",
+        "hint": "Cette action est définitive pour la base locale.",
+        "confirm": "Supprimer"
+      }
     }
   }
 }
