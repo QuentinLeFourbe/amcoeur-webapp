@@ -267,12 +267,14 @@
         "all": "Tous",
         "subscribed_ovh": "Abonnés sur OVH",
         "pending_sync": "En attente de synchro",
-        "unsubscribed": "Désinscrits"
+        "unsubscribed": "Désinscrits",
+        "invalid_email": "Emails invalides"
       },
       "statuses": {
         "subscribed_ovh": "Abonné sur OVH",
         "pending_sync": "En attente",
-        "unsubscribed": "Désinscrit"
+        "unsubscribed": "Désinscrit",
+        "invalid_email": "Email invalide"
       },
       "columns": {
         "lastName": "Nom",

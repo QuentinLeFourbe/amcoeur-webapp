@@ -91,6 +91,7 @@ describe("ContactsDashboard", () => {
         subscribed_ovh: 1,
         pending_sync: 1,
         unsubscribed: 1,
+        invalid_email: 0,
       },
       ovhStatusAvailable: true,
       pagination: {
@@ -319,5 +320,61 @@ describe("ContactsDashboard", () => {
         "alice@example.com a été ajouté à la liste noire et retiré de la liste OVH.",
       ),
     ).toBeTruthy();
+  });
+
+  it("shows invalid_email badge and filter chip when malformed contacts exist and hides unsubscribe action", async () => {
+    vi.mocked(contactApi.getContacts).mockResolvedValue({
+      data: [
+        {
+          _id: "c1",
+          email: "alice@example.com",
+          firstName: "Alice",
+          lastName: "Dupont",
+          mailingStatus: "subscribed_ovh",
+          createdAt: new Date("2026-10-01T10:00:00.000Z"),
+          updatedAt: new Date("2026-10-01T10:00:00.000Z"),
+        },
+        {
+          _id: "c4",
+          email: "mylène.dori2@orange.fr",
+          firstName: "Mylène",
+          lastName: "Dori",
+          mailingStatus: "invalid_email",
+          createdAt: new Date("2026-12-10T10:00:00.000Z"),
+          updatedAt: new Date("2026-12-10T10:00:00.000Z"),
+        },
+      ],
+      counts: {
+        all: 2,
+        subscribed_ovh: 1,
+        pending_sync: 0,
+        unsubscribed: 0,
+        invalid_email: 1,
+      },
+      ovhStatusAvailable: true,
+      pagination: { total: 2, page: 1, limit: 20, pages: 1 },
+    });
+
+    renderPage();
+
+    expect(await screen.findByText("mylène.dori2@orange.fr")).toBeTruthy();
+    expect(screen.getByText("Email invalide")).toBeTruthy();
+    expect(screen.getByText("Emails invalides")).toBeTruthy();
+
+    // Unsubscribe action is hidden for invalid_email rows (only visible for alice)
+    const unsubscribeButtons = screen.getAllByLabelText(
+      "Désinscrire (liste noire RGPD et retrait OVH)",
+    );
+    expect(unsubscribeButtons).toHaveLength(1);
+
+    fireEvent.click(screen.getByText("Emails invalides"));
+    await waitFor(() => {
+      expect(contactApi.getContacts).toHaveBeenCalledWith(
+        1,
+        20,
+        "",
+        "invalid_email",
+      );
+    });
   });
 });

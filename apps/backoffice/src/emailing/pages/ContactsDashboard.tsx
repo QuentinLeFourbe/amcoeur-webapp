@@ -48,6 +48,7 @@ const STATUS_FILTERS: ContactMailingStatusFilter[] = [
   "subscribed_ovh",
   "pending_sync",
   "unsubscribed",
+  "invalid_email",
 ];
 
 const extractImportError = (error: unknown, fallback: string): string => {
@@ -198,6 +199,7 @@ function ContactsDashboard() {
     subscribed_ovh: 0,
     pending_sync: 0,
     unsubscribed: 0,
+    invalid_email: 0,
   };
   const pagination = contactsData?.pagination ?? {
     total: 0,
@@ -276,7 +278,12 @@ function ContactsDashboard() {
           role="group"
           aria-label={t("emailing.contactsPage.columns.mailingStatus")}
         >
-          {STATUS_FILTERS.map((option) => {
+          {STATUS_FILTERS.filter(
+            (option) =>
+              option !== "invalid_email" ||
+              counts.invalid_email > 0 ||
+              statusFilter === "invalid_email",
+          ).map((option) => {
             const isActive = statusFilter === option;
             const count = counts[option];
             return (
@@ -578,7 +585,8 @@ function ContactsDashboard() {
                             >
                               <Pencil size={16} />
                             </button>
-                            {contact.mailingStatus !== "unsubscribed" && (
+                            {contact.mailingStatus !== "unsubscribed" &&
+                              contact.mailingStatus !== "invalid_email" && (
                               <button
                                 type="button"
                                 onClick={() => setContactToUnsubscribe(contact)}
@@ -712,6 +720,12 @@ const getChipToneStyle = (
         borderColor: "#ef4444",
         color: "#fecaca",
       });
+    case "invalid_email":
+      return css({
+        backgroundColor: "rgba(234, 88, 12, 0.28)",
+        borderColor: "#f97316",
+        color: "#fed7aa",
+      });
     default:
       return css({
         backgroundColor: "rgba(225, 29, 72, 0.22)",
@@ -740,6 +754,12 @@ const getStatusBadgeStyle = (status: ContactMailingStatus) => {
         backgroundColor: "rgba(239, 68, 68, 0.18)",
         borderColor: "rgba(239, 68, 68, 0.45)",
         color: "#fca5a5",
+      });
+    case "invalid_email":
+      return css({
+        backgroundColor: "rgba(234, 88, 12, 0.22)",
+        borderColor: "rgba(249, 115, 22, 0.55)",
+        color: "#fdba74",
       });
   }
 };
