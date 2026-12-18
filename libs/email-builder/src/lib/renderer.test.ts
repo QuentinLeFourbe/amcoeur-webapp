@@ -191,4 +191,36 @@ describe("email-builder renderer", () => {
     expect(text).toContain("https://amcoeur.org/don");
     expect(text).toContain("https://amcoeur.org/adoptions");
   });
+
+  it("renders dedicated preheader inside preview block without duplicating subject and falls back cleanly", async () => {
+    const withPreheaderHtml = await renderEmailHtml(
+      {
+        subject: "Grand Loto de printemps",
+        preheader: "Soutenez les protégés du refuge samedi soir !",
+        blocks: [{ type: "title", content: "Participez au loto" }],
+      },
+      "https://api.amcoeur.org",
+    );
+
+    expect(withPreheaderHtml).toContain(
+      "data-skip-in-text=\"true\">Soutenez les protégés du refuge samedi soir !",
+    );
+    // Subject should not be duplicated inside the hidden preview block when preheader is set
+    expect(withPreheaderHtml).not.toContain(
+      'data-skip-in-text="true">Grand Loto de printemps',
+    );
+
+    const fallbackHtml = await renderEmailHtml(
+      {
+        subject: "Bulletin mensuel",
+        preheader: "   ",
+        blocks: [{ type: "title", content: "Bonjour" }],
+      },
+      "https://api.amcoeur.org",
+    );
+
+    expect(fallbackHtml).toContain(
+      'data-skip-in-text="true">Bulletin mensuel',
+    );
+  });
 });

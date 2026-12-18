@@ -70,7 +70,12 @@ const computeInitialState = (locationState: unknown): InitialComposerState => {
     const source = locationState.duplicateFrom;
     const blocks = campaignSnapshotsToFormBlocks(source.blocks);
     return {
-      defaults: { subject: source.subject, targetEmail: "", blocks },
+      defaults: {
+        subject: source.subject,
+        preheader: source.preheader ?? "",
+        targetEmail: "",
+        blocks,
+      },
       restoredDraft: null,
       duplicatedSubject: source.subject,
       missingImages: blocks.some(
@@ -86,6 +91,7 @@ const computeInitialState = (locationState: unknown): InitialComposerState => {
     return {
       defaults: {
         subject: draft.subject,
+        preheader: draft.preheader ?? "",
         targetEmail: draft.targetEmail ?? "",
         blocks: campaignSnapshotsToFormBlocks(draft.blocks),
       },
@@ -163,6 +169,7 @@ function CreateCampaign() {
   });
 
   const campaign = watch();
+  const preheaderLength = (campaign.preheader ?? "").trim().length;
 
   // Debounced autosave of the draft in localStorage (image File blobs are never persisted)
   useEffect(() => {
@@ -178,6 +185,7 @@ function CreateCampaign() {
   const emailPayload: EmailPayload = useMemo(() => {
     return {
       subject: campaign.subject || "Sans objet",
+      preheader: campaign.preheader?.trim() || undefined,
       blocks: (campaign.blocks || []).map((block) => {
         if (block.type === EmailBlockType.TITLE) {
           return { type: "title", content: block.content };
@@ -316,6 +324,25 @@ function CreateCampaign() {
             <FormInput register={register("subject")} errorMessage={errors.subject?.message ? String(errors.subject.message) : undefined}>
               {t("emailing.composer.subjectLabel")}
             </FormInput>
+            <div className={fieldWithHintStyle}>
+              <FormInput
+                register={register("preheader")}
+                placeholder={t("emailing.composer.preheaderPlaceholder")}
+                errorMessage={errors.preheader?.message ? String(errors.preheader.message) : undefined}
+              >
+                {t("emailing.composer.preheaderLabel")}
+              </FormInput>
+              <span className={preheaderLength > 90 ? preheaderWarningHintStyle : preheaderLength >= 40 ? preheaderIdealHintStyle : preheaderHintStyle}>
+                {t(
+                  preheaderLength > 90
+                    ? "emailing.composer.preheaderHintLong"
+                    : preheaderLength >= 40
+                      ? "emailing.composer.preheaderHintIdeal"
+                      : "emailing.composer.preheaderHint",
+                  { count: preheaderLength },
+                )}
+              </span>
+            </div>
             <FormInput register={register("targetEmail")} placeholder={t("emailing.composer.testEmailPlaceholder")} errorMessage={errors.targetEmail?.message ? String(errors.targetEmail.message) : undefined}>
               {t("emailing.composer.testEmailLabel")}
             </FormInput>
@@ -452,6 +479,10 @@ const previewColumnStyle = css({
 
 const hideOnMobileStyle = css({ display: { base: "none!", lg: "flex!" } });
 const cardStyle = css({ backgroundColor: "rgba(255, 255, 255, 0.02)", border: "1px solid rgba(255, 255, 255, 0.05)", borderRadius: "16px", padding: "1.5rem", display: "flex", flexDirection: "column", gap: "1rem" });
+const fieldWithHintStyle = css({ display: "flex", flexDirection: "column", gap: "0.35rem" });
+const preheaderHintStyle = css({ fontSize: "xs", color: "amcoeurPale" });
+const preheaderIdealHintStyle = css({ fontSize: "xs", color: "#34d399" });
+const preheaderWarningHintStyle = css({ fontSize: "xs", color: "#fbbf24" });
 
 const previewWrapperStyle = css({ 
   backgroundColor: "#f0f0f0", 

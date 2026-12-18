@@ -220,4 +220,36 @@ describe("campaignDraft utils", () => {
       },
     ]);
   });
+
+  it("persists preheader, counts preheader-only edits as meaningful, and handles legacy drafts", () => {
+    expect(
+      hasMeaningfulDraftContent({
+        subject: "",
+        preheader: "Complément d'aperçu",
+        blocks: [{ type: EmailBlockType.TITLE, content: "" }],
+      }),
+    ).toBe(true);
+
+    saveCampaignDraft({
+      subject: "Newsletter",
+      preheader: "Résumé rapide des adoptions du mois",
+      blocks: [{ type: EmailBlockType.TITLE, content: "Bonjour" }],
+    });
+    expect(loadCampaignDraft()?.preheader).toBe(
+      "Résumé rapide des adoptions du mois",
+    );
+
+    window.localStorage.setItem(
+      CAMPAIGN_DRAFT_STORAGE_KEY,
+      JSON.stringify({
+        subject: "Ancien brouillon",
+        blocks: [{ type: EmailBlockType.TITLE, content: "Salut" }],
+        hadLocalImages: false,
+        savedAt: "2026-12-01T10:00:00.000Z",
+      }),
+    );
+    const legacyDraft = loadCampaignDraft();
+    expect(legacyDraft?.subject).toBe("Ancien brouillon");
+    expect(legacyDraft?.preheader).toBeUndefined();
+  });
 });

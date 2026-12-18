@@ -13,6 +13,7 @@ export const CAMPAIGN_DRAFT_STORAGE_KEY = "amcoeur_email_campaign_draft_v1";
 
 export interface StoredCampaignDraft {
   subject: string;
+  preheader?: string;
   targetEmail?: string;
   blocks: CampaignBlockSnapshot[];
   hadLocalImages: boolean;
@@ -21,6 +22,7 @@ export interface StoredCampaignDraft {
 
 export const createEmptyCampaignDefaults = (): EmailCampaignDto => ({
   subject: "",
+  preheader: "",
   targetEmail: "",
   blocks: [{ type: EmailBlockType.TITLE, content: "" }],
 });
@@ -32,6 +34,9 @@ export const hasMeaningfulDraftContent = (
   campaign: Partial<EmailCampaignDto>,
 ): boolean => {
   if (campaign.subject?.trim()) {
+    return true;
+  }
+  if (campaign.preheader?.trim()) {
     return true;
   }
   if (campaign.targetEmail?.trim()) {
@@ -169,6 +174,7 @@ export const serializeCampaignDraft = (
 
   return {
     subject: campaign.subject ?? "",
+    preheader: campaign.preheader ?? "",
     targetEmail: campaign.targetEmail ?? "",
     blocks,
     hadLocalImages,
@@ -214,6 +220,9 @@ export const loadCampaignDraft = (): StoredCampaignDraft | null => {
     const record = parsed as Partial<StoredCampaignDraft>;
     return {
       subject: typeof record.subject === "string" ? record.subject : "",
+      ...(typeof record.preheader === "string"
+        ? { preheader: record.preheader }
+        : {}),
       targetEmail:
         typeof record.targetEmail === "string" ? record.targetEmail : "",
       blocks: record.blocks as CampaignBlockSnapshot[],

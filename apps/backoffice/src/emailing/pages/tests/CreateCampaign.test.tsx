@@ -390,4 +390,49 @@ describe("CreateCampaign", () => {
       align: EmailButtonAlign.LEFT,
     });
   });
+
+  it("shows preheader character guidance, renders it in preview srcDoc, and submits it", async () => {
+    const { container } = renderComposer();
+
+    const preheaderInput = container.querySelector<HTMLInputElement>(
+      'input[name="preheader"]',
+    );
+    expect(preheaderInput).not.toBeNull();
+    expect(screen.getByText(/0 caractères \(recommandé : 40 à 90/i)).toBeDefined();
+
+    const preheaderText =
+      "Découvrez les 4 chiots arrivés au refuge cette semaine et comment aider.";
+    fireEvent.change(
+      container.querySelector<HTMLInputElement>('input[name="subject"]')!,
+      { target: { value: "Nouvelles du refuge" } },
+    );
+    fireEvent.change(preheaderInput!, {
+      target: { value: preheaderText },
+    });
+    fireEvent.change(
+      container.querySelector<HTMLInputElement>('input[name="blocks.0.content"]')!,
+      { target: { value: "Carnet du refuge" } },
+    );
+
+    expect(
+      screen.getByText(new RegExp(`${preheaderText.length} caractères — longueur idéale`, "i")),
+    ).toBeDefined();
+
+    const iframe = screen.getByTitle("Email Preview");
+    expect(iframe.getAttribute("srcdoc") ?? "").toContain(preheaderText);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Diffuser la campagne/i }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Diffuser à tous les abonnés/i }),
+    );
+
+    await waitFor(() => {
+      expect(contactApi.sendEmailCampaign).toHaveBeenCalledTimes(1);
+    });
+
+    const sentDto = vi.mocked(contactApi.sendEmailCampaign).mock.calls[0][0];
+    expect(sentDto.preheader).toBe(preheaderText);
+  });
 });

@@ -1796,6 +1796,42 @@ describe("emailing controller", () => {
       );
     });
 
+    it("forwards and persists optional preheader in sent campaigns and campaign history", async () => {
+      const res = createMockResponse();
+
+      await sendCampaign(
+        buildReq({
+          subject: "Loto de printemps",
+          preheader: "Venez tenter votre chance samedi dès 19h au profit des animaux !",
+          targetEmail: "tester@example.com",
+          blocks: [{ type: EmailBlockType.TITLE, content: "Grand Loto" }],
+        }),
+        res,
+      );
+
+      expect(emailGeneratorService.generateEmailHtml).toHaveBeenCalledWith(
+        [{ type: EmailBlockType.TITLE, content: "Grand Loto" }],
+        "Loto de printemps",
+        "https://api.amcoeur.org",
+        expect.stringContaining("unsubscribe"),
+        "contact@amcoeur.org",
+        "Venez tenter votre chance samedi dès 19h au profit des animaux !",
+      );
+      expect(emailGeneratorService.generateEmailText).toHaveBeenCalledWith(
+        [{ type: EmailBlockType.TITLE, content: "Grand Loto" }],
+        "Loto de printemps",
+        expect.stringContaining("unsubscribe"),
+        "contact@amcoeur.org",
+        "Venez tenter votre chance samedi dès 19h au profit des animaux !",
+      );
+      expect(Campaign.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          subject: "Loto de printemps",
+          preheader: "Venez tenter votre chance samedi dès 19h au profit des animaux !",
+        }),
+      );
+    });
+
     it("paginates campaigns newest first", async () => {
       vi.mocked(Campaign.countDocuments).mockResolvedValue(25 as never);
       const limit = vi.fn().mockResolvedValue([
@@ -1809,6 +1845,18 @@ describe("emailing controller", () => {
           recipientCountSnapshot: 10,
           sentBy: "admin@amcoeur.org",
           sentAt: new Date("2026-12-01T10:00:00.000Z"),
+        },
+        {
+          _id: "c2",
+          subject: "Newsletter",
+          preheader: "Résumé du mois au refuge",
+          blocks: [],
+          target: "amcoeur@amcoeur.org",
+          isTest: false,
+          status: "sent",
+          recipientCountSnapshot: 10,
+          sentBy: "admin@amcoeur.org",
+          sentAt: new Date("2026-11-01T10:00:00.000Z"),
         },
       ]);
       const skip = vi.fn().mockReturnValue({ limit });
@@ -1829,6 +1877,13 @@ describe("emailing controller", () => {
             subject: "Hello",
             status: "sent",
             sentAt: "2026-12-01T10:00:00.000Z",
+          }),
+          expect.objectContaining({
+            _id: "c2",
+            subject: "Newsletter",
+            preheader: "Résumé du mois au refuge",
+            status: "sent",
+            sentAt: "2026-11-01T10:00:00.000Z",
           }),
         ],
         pagination: { total: 25, page: 2, limit: 10, pages: 3 },

@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 
 export interface CampaignRecord {
   subject: string;
+  preheader?: string;
   blocks: CampaignBlockSnapshot[];
   target: string;
   isTest: boolean;
@@ -17,6 +18,10 @@ const campaignSchema = new mongoose.Schema<CampaignRecord>({
   subject: {
     type: String,
     required: true,
+    trim: true,
+  },
+  preheader: {
+    type: String,
     trim: true,
   },
   blocks: {
