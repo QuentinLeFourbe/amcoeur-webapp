@@ -1,5 +1,5 @@
 import { Contact, EmailCampaignDto } from "@amcoeur/types";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
 import {
@@ -45,6 +45,7 @@ export const useGetContacts = (
   return useQuery({
     queryKey: ["contacts", page, limit, search, status],
     queryFn: () => getContacts(page, limit, search, status),
+    placeholderData: keepPreviousData,
   });
 };
 
@@ -114,6 +115,7 @@ export const useGetOvhSubscribers = (
   return useQuery({
     queryKey: ["ovh-subscribers", page, limit, search, filter],
     queryFn: () => getOvhSubscribers(page, limit, search, filter),
+    placeholderData: keepPreviousData,
   });
 };
 
@@ -166,6 +168,7 @@ export const useGetUnsubscribes = (
   return useQuery({
     queryKey: ["unsubscribes", page, limit, search, onlyPresentOnOvh],
     queryFn: () => getUnsubscribes(page, limit, search, onlyPresentOnOvh),
+    placeholderData: keepPreviousData,
   });
 };
 
@@ -297,6 +300,7 @@ export const useGetCampaigns = (page = 1, limit = 10) => {
   return useQuery({
     queryKey: ["campaigns", page, limit],
     queryFn: () => getCampaigns(page, limit),
+    placeholderData: keepPreviousData,
   });
 };
 

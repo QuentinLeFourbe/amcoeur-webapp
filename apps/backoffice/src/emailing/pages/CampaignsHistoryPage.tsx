@@ -5,6 +5,10 @@ import { useNavigate } from "react-router";
 
 import { css, cx } from "../../../styled-system/css";
 import Button from "../../global/components/atoms/Button/Button";
+import Spinner from "../../global/components/atoms/Spinner/Spinner";
+import Table, {
+  TableSkeletonRows,
+} from "../../global/components/atoms/Table/Table";
 import { useGetCampaigns } from "../hooks/useContacts";
 import type { CampaignHistoryItem } from "../types";
 
@@ -21,7 +25,7 @@ function CampaignsHistoryPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
-  const { data, isPending, isError, refetch } = useGetCampaigns(
+  const { data, isPending, isFetching, isError, refetch } = useGetCampaigns(
     page,
     PAGE_SIZE,
   );
@@ -47,35 +51,51 @@ function CampaignsHistoryPage() {
 
   return (
     <section className={sectionStyle}>
-      <header>
-        <h2 className={titleStyle}>{t("emailing.campaignsPage.title")}</h2>
-        {pagination && (
-          <p className={descriptionStyle}>
-            {t("emailing.campaignsPage.description", {
-              count: pagination.total,
-            })}
-          </p>
+      <header className={headerRowStyle}>
+        <div>
+          <h2 className={titleStyle}>{t("emailing.campaignsPage.title")}</h2>
+          {pagination && (
+            <p className={descriptionStyle}>
+              {t("emailing.campaignsPage.description", {
+                count: pagination.total,
+              })}
+            </p>
+          )}
+        </div>
+        {(isPending || isFetching) && (
+          <span className={fetchingStatusStyle}>
+            <Spinner size={15} color="amcoeurRose" inline />
+            <span>
+              {isPending ? t("common.table.loading") : t("common.table.updating")}
+            </span>
+          </span>
         )}
       </header>
 
-      {!isPending && campaigns.length === 0 && (
+      {!isPending && campaigns.length === 0 ? (
         <p className={descriptionStyle}>{t("emailing.campaignsPage.empty")}</p>
-      )}
-
-      {campaigns.length > 0 && (
-        <div className={tableWrapperStyle}>
-          <table className={tableStyle}>
-            <thead>
-              <tr>
-                <th>{t("emailing.campaignsPage.columns.subject")}</th>
-                <th>{t("emailing.campaignsPage.columns.status")}</th>
-                <th>{t("emailing.campaignsPage.columns.recipient")}</th>
-                <th>{t("emailing.campaignsPage.columns.sentAt")}</th>
-                <th>{t("emailing.campaignsPage.columns.actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {campaigns.map((campaign) => (
+      ) : (
+        <Table
+          isLoading={isPending}
+          isFetching={isFetching}
+          loadingLabel={
+            isPending ? t("common.table.loading") : t("common.table.updating")
+          }
+        >
+          <thead>
+            <tr>
+              <th>{t("emailing.campaignsPage.columns.subject")}</th>
+              <th>{t("emailing.campaignsPage.columns.status")}</th>
+              <th>{t("emailing.campaignsPage.columns.recipient")}</th>
+              <th>{t("emailing.campaignsPage.columns.sentAt")}</th>
+              <th>{t("emailing.campaignsPage.columns.actions")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {isPending ? (
+              <TableSkeletonRows columns={5} rows={5} />
+            ) : (
+              campaigns.map((campaign) => (
                 <tr key={campaign._id}>
                   <td>{campaign.subject}</td>
                   <td>
@@ -113,22 +133,25 @@ function CampaignsHistoryPage() {
                       color="secondary"
                       onClick={() => handleDuplicate(campaign)}
                     >
-                      <Copy size={15} className={css({ marginRight: "0.4rem" })} />
+                      <Copy
+                        size={15}
+                        className={css({ marginRight: "0.4rem" })}
+                      />
                       {t("emailing.campaignsPage.duplicate")}
                     </Button>
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              ))
+            )}
+          </tbody>
+        </Table>
       )}
 
-      {pagination && pagination.pages > 1 && (
+      {!isPending && pagination && pagination.pages > 1 && (
         <div className={paginationStyle}>
           <Button
             color="secondary"
-            disabled={pagination.page <= 1}
+            disabled={pagination.page <= 1 || isFetching}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
           >
             {t("emailing.campaignsPage.pagination.previous")}
@@ -141,7 +164,7 @@ function CampaignsHistoryPage() {
           </span>
           <Button
             color="secondary"
-            disabled={pagination.page >= pagination.pages}
+            disabled={pagination.page >= pagination.pages || isFetching}
             onClick={() => setPage((p) => p + 1)}
           >
             {t("emailing.campaignsPage.pagination.next")}
@@ -157,23 +180,25 @@ const sectionStyle = css({
   flexDirection: "column",
   gap: "1.25rem",
 });
+const headerRowStyle = css({
+  display: "flex",
+  flexWrap: "wrap",
+  justifyContent: "space-between",
+  alignItems: "center",
+  gap: "0.75rem",
+});
 const titleStyle = css({ fontSize: "xl", fontWeight: "bold", color: "white" });
 const descriptionStyle = css({
   fontSize: "sm",
   color: "rgba(255, 255, 255, 0.55)",
 });
 const mutedStyle = css({ fontSize: "xs", color: "rgba(255, 255, 255, 0.55)" });
-const tableWrapperStyle = css({ overflowX: "auto" });
-const tableStyle = css({
-  width: "100%",
-  borderCollapse: "collapse",
-  color: "white",
-  "& th, & td": {
-    textAlign: "left",
-    padding: "0.75rem 1rem",
-    borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
-    fontSize: "sm",
-  },
+const fetchingStatusStyle = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.4rem",
+  fontSize: "xs",
+  color: "amcoeurPale",
 });
 const badgeStyle = css({
   display: "inline-block",

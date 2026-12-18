@@ -3,7 +3,7 @@ import {
   AdoptionFilter,
   AdoptionSortBy,
 } from "@amcoeur/types";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosResponse } from "axios";
 
 import {
@@ -26,6 +26,7 @@ export const useGetAdoptions = (
   const query = useQuery({
     queryKey: ["adoptions", params],
     queryFn: () => getAdoptions(params),
+    placeholderData: keepPreviousData,
   });
   return query;
 };

@@ -1,13 +1,21 @@
-import { User, UserClientData,UserPermission, UserRole } from "@amcoeur/types";
+import { User, UserClientData, UserPermission, UserRole } from "@amcoeur/types";
+import { useTranslation } from "react-i18next";
 
 import { css } from "../../../styled-system/css";
 import Button from "../../global/components/atoms/Button/Button";
 import ErrorLabel from "../../global/components/atoms/ErrorLabel/ErrorLabel";
 import Spinner from "../../global/components/atoms/Spinner/Spinner";
-import Table from "../../global/components/atoms/Table/Table";
+import Table, {
+  TableSkeletonRows,
+} from "../../global/components/atoms/Table/Table";
 import FormCheckbox from "../../global/components/molecules/Form/FormCheckbox";
 import { checkUserPermissions } from "../../global/utils/user";
-import { useActivateUser, useDeleteUser, useUpdateUser,useUsers } from "../hooks/useUsers";
+import {
+  useActivateUser,
+  useDeleteUser,
+  useUpdateUser,
+  useUsers,
+} from "../hooks/useUsers";
 
 const PERMISSIONS: { label: string; value: UserRole }[] = [
   { label: "Admin", value: UserRole.ADMIN },
@@ -18,16 +26,22 @@ const PERMISSIONS: { label: string; value: UserRole }[] = [
 ];
 
 function ManageUsers() {
+  const { t } = useTranslation();
   const {
     data: { data: users } = {},
-    isSuccess,
     isPending,
+    isFetching,
     isError,
   } = useUsers();
 
   const { mutate: deleteUser, isPending: isDeleteLoading } = useDeleteUser();
-  const { mutate: activateUser } = useActivateUser();
-  const { mutate: updateUser } = useUpdateUser();
+  const { mutate: activateUser, isPending: isActivateLoading } =
+    useActivateUser();
+  const { mutate: updateUser, isPending: isUpdateLoading } = useUpdateUser();
+
+  const isInitialLoading = isPending && !users;
+  const isTableBusy =
+    isFetching || isDeleteLoading || isActivateLoading || isUpdateLoading;
 
   const handleTogglePermission = (user: User, permission: UserPermission) => {
     const currentPermissions = user.permissions || [];
@@ -51,32 +65,60 @@ function ManageUsers() {
 
   return (
     <div className={containerStyle}>
-      <h1 className={titleStyle}>Gestion des Utilisateurs</h1>
+      <div className={headerRowStyle}>
+        <h1 className={titleStyle}>Gestion des Utilisateurs</h1>
+        {(isInitialLoading || isTableBusy) && (
+          <span className={fetchingStatusStyle}>
+            <Spinner size={15} color="amcoeurRose" inline />
+            <span>
+              {isInitialLoading
+                ? t("common.table.loading")
+                : t("common.table.updating")}
+            </span>
+          </span>
+        )}
+      </div>
 
-      {isError && <ErrorLabel>Erreur lors du chargement des utilisateurs</ErrorLabel>}
+      {isError && (
+        <ErrorLabel>Erreur lors du chargement des utilisateurs</ErrorLabel>
+      )}
 
-      {isPending || isDeleteLoading ? (
-        <div className={centerStyle}><Spinner /></div>
-      ) : (
-        isSuccess && (
-          <Table>
-            <thead>
-              <tr>
-                <th>Utilisateur</th>
-                <th>Permissions détaillées</th>
-                <th>Statut</th>
-                <th className={css({ textAlign: "right" })}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users?.map((user) => {
-                const isActive = !checkUserPermissions(user, [UserRole.INACTIVE]);
-                
+      {!isError && (
+        <Table
+          isLoading={isInitialLoading}
+          isFetching={isTableBusy}
+          loadingLabel={
+            isInitialLoading
+              ? t("common.table.loading")
+              : t("common.table.updating")
+          }
+        >
+          <thead>
+            <tr>
+              <th>Utilisateur</th>
+              <th>Permissions détaillées</th>
+              <th>Statut</th>
+              <th className={css({ textAlign: "right" })}>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {isInitialLoading ? (
+              <TableSkeletonRows columns={4} rows={5} />
+            ) : (
+              users?.map((user) => {
+                const isActive = !checkUserPermissions(user, [
+                  UserRole.INACTIVE,
+                ]);
+
                 return (
                   <tr key={user._id}>
                     <td>
-                      <div className={css({ fontWeight: "bold", color: "white" })}>{user.fullname}</div>
-                      <div className={css({ fontSize: "xs", color: "amcoeurPale" })}>{user.email}</div>
+                      <div className={css({ fontWeight: "bold", color: "white" })}>
+                        {user.fullname}
+                      </div>
+                      <div className={css({ fontSize: "xs", color: "amcoeurPale" })}>
+                        {user.email}
+                      </div>
                     </td>
                     <td>
                       <div className={permissionsGridStyle}>
@@ -84,7 +126,9 @@ function ManageUsers() {
                           <FormCheckbox
                             key={perm.value}
                             checked={user.permissions.includes(perm.value)}
-                            onChange={() => handleTogglePermission(user, perm.value)}
+                            onChange={() =>
+                              handleTogglePermission(user, perm.value)
+                            }
                             className={css({ fontSize: "xs!" })}
                           >
                             {perm.label}
@@ -93,24 +137,35 @@ function ManageUsers() {
                       </div>
                     </td>
                     <td>
-                      <div 
-                        className={isActive ? activeStatusStyle : inactiveStatusStyle}
+                      <div
+                        className={
+                          isActive ? activeStatusStyle : inactiveStatusStyle
+                        }
                         onClick={() => handleToggleActive(user, isActive)}
                       >
                         {isActive ? "Actif" : "Inactif"}
                       </div>
                     </td>
                     <td>
-                      <div className={css({ display: "flex", justifyContent: "flex-end", gap: "0.75rem" })}>
-                        <Button 
-                          color={isActive ? "secondary" : "success"} 
+                      <div
+                        className={css({
+                          display: "flex",
+                          justifyContent: "flex-end",
+                          gap: "0.75rem",
+                        })}
+                      >
+                        <Button
+                          color={isActive ? "secondary" : "success"}
                           onClick={() => handleToggleActive(user, isActive)}
                         >
                           {isActive ? "Désactiver" : "Activer"}
                         </Button>
-                        <Button 
-                          color="danger" 
-                          onClick={() => window.confirm(`Supprimer ${user.fullname} ?`) && deleteUser(user._id || "")}
+                        <Button
+                          color="danger"
+                          onClick={() =>
+                            window.confirm(`Supprimer ${user.fullname} ?`) &&
+                            deleteUser(user._id || "")
+                          }
                         >
                           Supprimer
                         </Button>
@@ -118,10 +173,10 @@ function ManageUsers() {
                     </td>
                   </tr>
                 );
-              })}
-            </tbody>
-          </Table>
-        )
+              })
+            )}
+          </tbody>
+        </Table>
       )}
     </div>
   );
@@ -135,16 +190,26 @@ const containerStyle = css({
   margin: "0 auto",
 });
 
+const headerRowStyle = css({
+  display: "flex",
+  flexWrap: "wrap",
+  justifyContent: "space-between",
+  alignItems: "center",
+  gap: "1rem",
+});
+
 const titleStyle = css({
   fontSize: "2xl",
   fontWeight: "bold",
   color: "white",
 });
 
-const centerStyle = css({
-  display: "flex",
-  justifyContent: "center",
-  padding: "4rem",
+const fetchingStatusStyle = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.4rem",
+  fontSize: "xs",
+  color: "amcoeurPale",
 });
 
 const permissionsGridStyle = css({
@@ -169,7 +234,7 @@ const activeStatusStyle = css({
   backgroundColor: "rgba(16, 185, 129, 0.1)",
   color: "#10b981",
   border: "1px solid rgba(16, 185, 129, 0.2)",
-  "&:hover": { backgroundColor: "rgba(16, 185, 129, 0.2)" }
+  "&:hover": { backgroundColor: "rgba(16, 185, 129, 0.2)" },
 });
 
 const inactiveStatusStyle = css({
@@ -177,7 +242,7 @@ const inactiveStatusStyle = css({
   backgroundColor: "rgba(239, 68, 68, 0.1)",
   color: "#ef4444",
   border: "1px solid rgba(239, 68, 68, 0.2)",
-  "&:hover": { backgroundColor: "rgba(239, 68, 68, 0.2)" }
+  "&:hover": { backgroundColor: "rgba(239, 68, 68, 0.2)" },
 });
 
 export default ManageUsers;

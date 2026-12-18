@@ -18,7 +18,7 @@ import Button from "../../global/components/atoms/Button/Button";
 import Card from "../../global/components/atoms/Card/Card";
 import Input from "../../global/components/atoms/Input/Input";
 import Spinner from "../../global/components/atoms/Spinner/Spinner";
-import Table from "../../global/components/atoms/Table/Table";
+import Table, { TableSkeletonRows } from "../../global/components/atoms/Table/Table";
 import Modal from "../../global/components/molecules/Modal/Modal";
 import Pagination from "../../global/components/molecules/Pagination/Pagination";
 import { exportUnsubscribes } from "../api/contact";
@@ -240,11 +240,7 @@ function UnsubscribesPage() {
         )}
 
         {/* Table / Loading / Error / Empty */}
-        {isPending ? (
-          <div className={loadingWrapperStyle}>
-            <Spinner color="amcoeurRose" />
-          </div>
-        ) : isError ? (
+        {isError ? (
           <div className={errorStateStyle} role="alert">
             <div className={errorStateMessageStyle}>
               <AlertTriangle size={18} />
@@ -266,19 +262,34 @@ function UnsubscribesPage() {
           <>
             <div className={resultsMetaStyle}>
               <span>
-                {t("emailing.unsubscribesPage.resultsCount", {
-                  count: pagination.total,
-                })}
+                {isPending
+                  ? t("common.table.loading")
+                  : t("emailing.unsubscribesPage.resultsCount", {
+                      count: pagination.total,
+                    })}
               </span>
-              {isFetching && <Spinner size={16} color="amcoeurRose" inline />}
+              {(isPending || isFetching) && (
+                <span className={fetchingStatusStyle}>
+                  <Spinner size={15} color="amcoeurRose" inline />
+                  {!isPending && <span>{t("common.table.updating")}</span>}
+                </span>
+              )}
             </div>
 
-            {items.length === 0 ? (
+            {!isPending && items.length === 0 ? (
               <div className={emptyStateStyle}>
                 {t("emailing.unsubscribesPage.empty")}
               </div>
             ) : (
-              <Table>
+              <Table
+                isLoading={isPending}
+                isFetching={isFetching}
+                loadingLabel={
+                  isPending
+                    ? t("common.table.loading")
+                    : t("common.table.updating")
+                }
+              >
                 <thead>
                   <tr>
                     <th>{t("emailing.unsubscribesPage.columns.email")}</th>
@@ -292,86 +303,90 @@ function UnsubscribesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((item) => {
-                    const isPurgingRow =
-                      purgingEmail === item.email &&
-                      removeFromOvhMutation.isPending;
+                  {isPending ? (
+                    <TableSkeletonRows columns={4} rows={6} />
+                  ) : (
+                    items.map((item) => {
+                      const isPurgingRow =
+                        purgingEmail === item.email &&
+                        removeFromOvhMutation.isPending;
 
-                    return (
-                      <tr key={item.email}>
-                        <td className={emailCellStyle}>{item.email}</td>
-                        <td>
-                          {new Date(item.unsubscribedAt).toLocaleDateString(
-                            "fr-FR",
-                          )}
-                        </td>
-                        <td>
-                          <span
-                            className={cx(
-                              badgeStyle,
-                              item.isPresentOnOvh
-                                ? ovhPresentBadgeStyle
-                                : ovhCleanBadgeStyle,
+                      return (
+                        <tr key={item.email}>
+                          <td className={emailCellStyle}>{item.email}</td>
+                          <td>
+                            {new Date(item.unsubscribedAt).toLocaleDateString(
+                              "fr-FR",
                             )}
-                          >
-                            {item.isPresentOnOvh
-                              ? t("emailing.unsubscribesPage.ovhStatus.present")
-                              : t("emailing.unsubscribesPage.ovhStatus.clean")}
-                          </span>
-                        </td>
-                        <td>
-                          <div className={rowActionsStyle}>
-                            {item.isPresentOnOvh && (
+                          </td>
+                          <td>
+                            <span
+                              className={cx(
+                                badgeStyle,
+                                item.isPresentOnOvh
+                                  ? ovhPresentBadgeStyle
+                                  : ovhCleanBadgeStyle,
+                              )}
+                            >
+                              {item.isPresentOnOvh
+                                ? t("emailing.unsubscribesPage.ovhStatus.present")
+                                : t("emailing.unsubscribesPage.ovhStatus.clean")}
+                            </span>
+                          </td>
+                          <td>
+                            <div className={rowActionsStyle}>
+                              {item.isPresentOnOvh && (
+                                <button
+                                  type="button"
+                                  onClick={() => handlePurgeFromOvh(item.email)}
+                                  className={purgeRowButtonStyle}
+                                  title={t(
+                                    "emailing.unsubscribesPage.actions.purgeFromOvhTitle",
+                                  )}
+                                  disabled={removeFromOvhMutation.isPending}
+                                >
+                                  {isPurgingRow ? (
+                                    <Spinner
+                                      size={14}
+                                      color="currentColor"
+                                      inline
+                                    />
+                                  ) : (
+                                    <ShieldAlert size={14} />
+                                  )}
+                                  <span>
+                                    {t(
+                                      "emailing.unsubscribesPage.actions.purgeFromOvh",
+                                    )}
+                                  </span>
+                                </button>
+                              )}
+
                               <button
                                 type="button"
-                                onClick={() => handlePurgeFromOvh(item.email)}
-                                className={purgeRowButtonStyle}
+                                onClick={() => setEmailToLift(item.email)}
+                                className={liftRowButtonStyle}
                                 title={t(
-                                  "emailing.unsubscribesPage.actions.purgeFromOvhTitle",
+                                  "emailing.unsubscribesPage.actions.liftTitle",
                                 )}
-                                disabled={removeFromOvhMutation.isPending}
+                                aria-label={t(
+                                  "emailing.unsubscribesPage.actions.liftTitle",
+                                )}
+                                disabled={removeUnsubscribeMutation.isPending}
                               >
-                                {isPurgingRow ? (
-                                  <Spinner
-                                    size={14}
-                                    color="currentColor"
-                                    inline
-                                  />
-                                ) : (
-                                  <ShieldAlert size={14} />
-                                )}
-                                <span>
-                                  {t(
-                                    "emailing.unsubscribesPage.actions.purgeFromOvh",
-                                  )}
-                                </span>
+                                <RotateCcw size={16} />
                               </button>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() => setEmailToLift(item.email)}
-                              className={liftRowButtonStyle}
-                              title={t(
-                                "emailing.unsubscribesPage.actions.liftTitle",
-                              )}
-                              aria-label={t(
-                                "emailing.unsubscribesPage.actions.liftTitle",
-                              )}
-                              disabled={removeUnsubscribeMutation.isPending}
-                            >
-                              <RotateCcw size={16} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </Table>
             )}
 
-            {pagination.pages > 1 && (
+            {!isPending && pagination.pages > 1 && (
               <div className={paginationWrapperStyle}>
                 <Pagination
                   currentPage={pagination.page}
@@ -534,10 +549,11 @@ const dismissButtonStyle = css({
   },
 });
 
-const loadingWrapperStyle = css({
-  display: "flex",
-  justifyContent: "center",
-  padding: "2.5rem",
+const fetchingStatusStyle = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.4rem",
+  color: "amcoeurPale",
 });
 
 const errorStateStyle = css({

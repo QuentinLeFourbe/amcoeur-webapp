@@ -19,7 +19,7 @@ import Button from "../../global/components/atoms/Button/Button";
 import Card from "../../global/components/atoms/Card/Card";
 import Input from "../../global/components/atoms/Input/Input";
 import Spinner from "../../global/components/atoms/Spinner/Spinner";
-import Table from "../../global/components/atoms/Table/Table";
+import Table, { TableSkeletonRows } from "../../global/components/atoms/Table/Table";
 import Pagination from "../../global/components/molecules/Pagination/Pagination";
 import { exportOVHList } from "../api/contact";
 import { AddOvhSubscriberModal } from "../components/AddOvhSubscriberModal";
@@ -456,11 +456,7 @@ function OvhSubscribersPage() {
         )}
 
         {/* Subscribers table */}
-        {isPending ? (
-          <div className={loadingWrapperStyle}>
-            <Spinner color="amcoeurRose" />
-          </div>
-        ) : isError ? (
+        {isError ? (
           <div className={errorStateStyle} role="alert">
             <div className={errorStateMessageStyle}>
               <AlertTriangle size={18} />
@@ -482,19 +478,34 @@ function OvhSubscribersPage() {
           <>
             <div className={resultsMetaStyle}>
               <span>
-                {t("emailing.ovhPage.resultsCount", {
-                  count: pagination.total,
-                })}
+                {isPending
+                  ? t("common.table.loading")
+                  : t("emailing.ovhPage.resultsCount", {
+                      count: pagination.total,
+                    })}
               </span>
-              {isFetching && <Spinner size={16} color="amcoeurRose" inline />}
+              {(isPending || isFetching) && (
+                <span className={fetchingStatusStyle}>
+                  <Spinner size={15} color="amcoeurRose" inline />
+                  {!isPending && <span>{t("common.table.updating")}</span>}
+                </span>
+              )}
             </div>
 
-            {items.length === 0 ? (
+            {!isPending && items.length === 0 ? (
               <div className={emptyStateStyle}>
                 {t("emailing.ovhPage.empty")}
               </div>
             ) : (
-              <Table>
+              <Table
+                isLoading={isPending}
+                isFetching={isFetching}
+                loadingLabel={
+                  isPending
+                    ? t("common.table.loading")
+                    : t("common.table.updating")
+                }
+              >
                 <thead>
                   <tr>
                     <th style={{ width: "44px" }}>
@@ -504,6 +515,7 @@ function OvhSubscribersPage() {
                         onChange={handleToggleSelectAllOnPage}
                         aria-label={t("emailing.ovhPage.selectAllAria")}
                         className={checkboxStyle}
+                        disabled={isPending}
                       />
                     </th>
                     <th>{t("emailing.ovhPage.columns.email")}</th>
@@ -515,86 +527,90 @@ function OvhSubscribersPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((item) => {
-                    const isSelected = Boolean(selectedByEmail[item.email]);
-                    const fullName = [item.firstName, item.lastName]
-                      .filter(Boolean)
-                      .join(" ")
-                      .trim();
-                    const hasLocalContact = Boolean(item.contactId);
+                  {isPending ? (
+                    <TableSkeletonRows columns={5} rows={6} />
+                  ) : (
+                    items.map((item) => {
+                      const isSelected = Boolean(selectedByEmail[item.email]);
+                      const fullName = [item.firstName, item.lastName]
+                        .filter(Boolean)
+                        .join(" ")
+                        .trim();
+                      const hasLocalContact = Boolean(item.contactId);
 
-                    return (
-                      <tr key={item.email}>
-                        <td>
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => handleToggleRow(item)}
-                            aria-label={t("emailing.ovhPage.selectRowAria", {
-                              email: item.email,
-                            })}
-                            className={checkboxStyle}
-                          />
-                        </td>
-                        <td className={emailCellStyle}>{item.email}</td>
-                        <td>
-                          {hasLocalContact ? (
-                            <span>{fullName || item.email}</span>
-                          ) : (
-                            <span className={mutedTextStyle}>
-                              {t("emailing.ovhPage.noLocalContact")}
-                            </span>
-                          )}
-                        </td>
-                        <td>
-                          <span
-                            className={cx(
-                              statusBadgeStyle,
-                              getStatusBadgeToneStyle(item.status),
+                      return (
+                        <tr key={item.email}>
+                          <td>
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => handleToggleRow(item)}
+                              aria-label={t("emailing.ovhPage.selectRowAria", {
+                                email: item.email,
+                              })}
+                              className={checkboxStyle}
+                            />
+                          </td>
+                          <td className={emailCellStyle}>{item.email}</td>
+                          <td>
+                            {hasLocalContact ? (
+                              <span>{fullName || item.email}</span>
+                            ) : (
+                              <span className={mutedTextStyle}>
+                                {t("emailing.ovhPage.noLocalContact")}
+                              </span>
                             )}
-                          >
-                            {t(`emailing.ovhPage.statuses.${item.status}`)}
-                          </span>
-                        </td>
-                        <td>
-                          <div className={rowActionsStyle}>
-                            {item.status === "ovh_only" && (
+                          </td>
+                          <td>
+                            <span
+                              className={cx(
+                                statusBadgeStyle,
+                                getStatusBadgeToneStyle(item.status),
+                              )}
+                            >
+                              {t(`emailing.ovhPage.statuses.${item.status}`)}
+                            </span>
+                          </td>
+                          <td>
+                            <div className={rowActionsStyle}>
+                              {item.status === "ovh_only" && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRepatriate([item.email])}
+                                  className={repatriateRowButtonStyle}
+                                  title={t("emailing.ovhPage.actions.repatriateTitle")}
+                                  aria-label={t("emailing.ovhPage.actions.repatriateTitle")}
+                                  disabled={repatriateMutation.isPending}
+                                >
+                                  <UserPlus size={16} />
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => handleRepatriate([item.email])}
-                                className={repatriateRowButtonStyle}
-                                title={t("emailing.ovhPage.actions.repatriateTitle")}
-                                aria-label={t("emailing.ovhPage.actions.repatriateTitle")}
-                                disabled={repatriateMutation.isPending}
+                                onClick={() =>
+                                  setRemoveTarget({
+                                    mode: "single",
+                                    emails: [item.email],
+                                  })
+                                }
+                                className={removeRowButtonStyle}
+                                title={t("emailing.ovhPage.actions.unsubscribeTitle")}
+                                aria-label={t("emailing.ovhPage.actions.unsubscribeTitle")}
+                                disabled={isRemovePending}
                               >
-                                <UserPlus size={16} />
+                                <UserX size={16} />
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setRemoveTarget({
-                                  mode: "single",
-                                  emails: [item.email],
-                                })
-                              }
-                              className={removeRowButtonStyle}
-                              title={t("emailing.ovhPage.actions.unsubscribeTitle")}
-                              aria-label={t("emailing.ovhPage.actions.unsubscribeTitle")}
-                              disabled={isRemovePending}
-                            >
-                              <UserX size={16} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </Table>
             )}
 
-            {pagination.pages > 1 && (
+            {!isPending && pagination.pages > 1 && (
               <div className={paginationWrapperStyle}>
                 <Pagination
                   currentPage={pagination.page}
@@ -831,10 +847,11 @@ const bulkActionsStyle = css({
   gap: "0.6rem",
 });
 
-const loadingWrapperStyle = css({
-  display: "flex",
-  justifyContent: "center",
-  padding: "2.5rem",
+const fetchingStatusStyle = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.4rem",
+  color: "amcoeurPale",
 });
 
 const resultsMetaStyle = css({

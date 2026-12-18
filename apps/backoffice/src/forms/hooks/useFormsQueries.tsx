@@ -1,5 +1,5 @@
 import { FormClientData } from "@amcoeur/types";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosResponse } from "axios";
 
 import {
@@ -15,6 +15,7 @@ export const useGetForms = (params: { page?: number; limit?: number } = {}) => {
   const query = useQuery({
     queryFn: () => getForms(params),
     queryKey: ["forms", params],
+    placeholderData: keepPreviousData,
   });
   return query;
 };

@@ -1,4 +1,10 @@
 {
+  "common": {
+    "table": {
+      "loading": "Chargement des données...",
+      "updating": "Mise à jour en cours..."
+    }
+  },
   "adoptions": {
     "CAT": "Chat",
     "DOG": "Chien",
