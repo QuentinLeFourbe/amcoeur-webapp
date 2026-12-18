@@ -1,0 +1,198 @@
+import "../../../i18n";
+
+import { EmailBlockType } from "@amcoeur/types";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import * as contactApi from "../../api/contact";
+import CreateCampaign from "../CreateCampaign";
+
+vi.mock("../../api/contact", () => ({
+  getMailingListStats: vi.fn(),
+  sendEmailCampaign: vi.fn(),
+}));
+
+const renderComposer = () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/emailing/composer"]}>
+        <CreateCampaign />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+};
+
+describe("CreateCampaign", () => {
+  let blobCounter = 0;
+  let createObjectUrlSpy: ReturnType<typeof vi.spyOn>;
+  let revokeObjectUrlSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+    blobCounter = 0;
+
+    if (!URL.createObjectURL) {
+      Object.defineProperty(URL, "createObjectURL", {
+        writable: true,
+        configurable: true,
+        value: () => "",
+      });
+    }
+    if (!URL.revokeObjectURL) {
+      Object.defineProperty(URL, "revokeObjectURL", {
+        writable: true,
+        configurable: true,
+        value: () => undefined,
+      });
+    }
+
+    createObjectUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockImplementation(() => {
+        blobCounter += 1;
+        return `blob:http://localhost/mock-${blobCounter}`;
+      });
+    revokeObjectUrlSpy = vi
+      .spyOn(URL, "revokeObjectURL")
+      .mockImplementation(() => undefined);
+
+    vi.mocked(contactApi.getMailingListStats).mockResolvedValue({
+      ovh: { count: 42, name: "amcoeur", emails: [], fetchedAt: "2026-12-18T10:00:00.000Z" },
+      db: { contactsCount: 42, unsubscribesCount: 0 },
+      audit: {
+        ovhCount: 42,
+        contactsCount: 42,
+        unsubscribesCount: 0,
+        unsubscribedInOvh: [],
+        ovhOnlyCount: 0,
+        pendingToOvhCount: 0,
+        syncedCount: 42,
+        fetchedAt: "2026-12-18T10:00:00.000Z",
+      },
+    });
+    vi.mocked(contactApi.sendEmailCampaign).mockResolvedValue({
+      message: "ok",
+      target: "amcoeur@amcoeur.org",
+      isTest: false,
+      campaignId: "camp-1",
+    });
+  });
+
+  afterEach(() => {
+    createObjectUrlSpy.mockRestore();
+    revokeObjectUrlSpy.mockRestore();
+  });
+
+  it("updates nested image url and keeps the File attached without resetting the form", async () => {
+    const { container } = renderComposer();
+
+    const subjectInput = container.querySelector<HTMLInputElement>(
+      'input[name="subject"]',
+    );
+    expect(subjectInput).not.toBeNull();
+    fireEvent.change(subjectInput!, {
+      target: { value: "Campagne images" },
+    });
+
+    // createEmptyCampaignDefaults() starts with a TITLE block at blocks[0]
+    const titleInput = container.querySelector<HTMLInputElement>(
+      'input[name="blocks.0.content"]',
+    );
+    expect(titleInput).not.toBeNull();
+    fireEvent.change(titleInput!, {
+      target: { value: "Titre de test" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^Images$/i }));
+
+    const fileInputs = container.querySelectorAll<HTMLInputElement>(
+      'input[type="file"]',
+    );
+    expect(fileInputs).toHaveLength(1);
+
+    const firstFile = new File(["img-1"], "chat.png", { type: "image/png" });
+    fireEvent.change(fileInputs[0], { target: { files: [firstFile] } });
+
+    expect(createObjectUrlSpy).toHaveBeenCalledWith(firstFile);
+
+    // Replacing the image must revoke the previous blob URL and preserve other fields
+    const secondFile = new File(["img-2"], "chien.png", { type: "image/png" });
+    fireEvent.change(fileInputs[0], { target: { files: [secondFile] } });
+
+    expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:http://localhost/mock-1");
+    expect(createObjectUrlSpy).toHaveBeenCalledWith(secondFile);
+    expect(subjectInput!.value).toBe("Campagne images");
+    expect(titleInput!.value).toBe("Titre de test");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Diffuser la campagne/i }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Diffuser à tous les abonnés/i }),
+    );
+
+    await waitFor(() => {
+      expect(contactApi.sendEmailCampaign).toHaveBeenCalledTimes(1);
+    });
+
+    const sentDto = vi.mocked(contactApi.sendEmailCampaign).mock.calls[0][0];
+    expect(sentDto.subject).toBe("Campagne images");
+    expect(sentDto.blocks).toHaveLength(2);
+    expect(sentDto.blocks[0]).toEqual({
+      type: EmailBlockType.TITLE,
+      content: "Titre de test",
+    });
+    expect(sentDto.blocks[1]).toMatchObject({
+      type: EmailBlockType.IMAGE,
+      images: [
+        expect.objectContaining({
+          url: "blob:http://localhost/mock-2",
+          file: secondFile,
+        }),
+      ],
+    });
+  });
+
+  it("switches image block layout between 1, 2, and 3 images and revokes removed blob URLs", () => {
+    const { container } = renderComposer();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Images$/i }));
+    expect(
+      container.querySelectorAll<HTMLInputElement>('input[type="file"]'),
+    ).toHaveLength(1);
+
+    // Switch from 1 Image to 3 Images
+    fireEvent.click(screen.getByRole("button", { name: /1 Image/i }));
+    fireEvent.click(screen.getByText("3 Images"));
+
+    const threeFileInputs = container.querySelectorAll<HTMLInputElement>(
+      'input[type="file"]',
+    );
+    expect(threeFileInputs).toHaveLength(3);
+
+    const file1 = new File(["1"], "1.png", { type: "image/png" });
+    const file2 = new File(["2"], "2.png", { type: "image/png" });
+    const file3 = new File(["3"], "3.png", { type: "image/png" });
+    fireEvent.change(threeFileInputs[0], { target: { files: [file1] } });
+    fireEvent.change(threeFileInputs[1], { target: { files: [file2] } });
+    fireEvent.change(threeFileInputs[2], { target: { files: [file3] } });
+
+    // Switch back from 3 Images to 1 Image: removed slots 2 & 3 should be revoked
+    fireEvent.click(screen.getByRole("button", { name: /3 Images/i }));
+    fireEvent.click(screen.getByText("1 Image"));
+
+    expect(
+      container.querySelectorAll<HTMLInputElement>('input[type="file"]'),
+    ).toHaveLength(1);
+    expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:http://localhost/mock-2");
+    expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:http://localhost/mock-3");
+    expect(revokeObjectUrlSpy).not.toHaveBeenCalledWith("blob:http://localhost/mock-1");
+  });
+});
