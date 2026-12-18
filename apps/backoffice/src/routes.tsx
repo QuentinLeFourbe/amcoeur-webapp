@@ -21,6 +21,7 @@ import FormsDashboard from "./forms/pages/FormsDashboard";
 import FormsManagement from "./forms/pages/FormsManagement";
 import UpdateForm from "./forms/pages/UpdateForm";
 import PageContainer from "./global/components/template/PageContainer/PageContainer";
+import RouterHydrateFallback from "./global/components/template/RouterHydrateFallback/RouterHydrateFallback";
 import StaticPageContainer from "./global/components/template/StaticPageContainer/StaticPageContainer";
 import InactiveAccount from "./global/pages/InactiveAccount";
 import Index from "./global/pages/Index";
@@ -129,19 +130,24 @@ const emailingRoutes = {
 
 const appRoutes: RouteObject[] = [
   {
-    element: <StaticPageContainer />,
-    children: authRoutes,
-  },
-  {
-    element: <PageContainer />,
-    loader: userMustBeAuthedLoader,
+    HydrateFallback: RouterHydrateFallback,
     children: [
-      adoptionsRoutes,
-      pagesRoutes,
-      formsRoutes,
-      usersRoutes,
-      emailingRoutes,
-      ...commonRoutes,
+      {
+        element: <StaticPageContainer />,
+        children: authRoutes,
+      },
+      {
+        element: <PageContainer />,
+        loader: userMustBeAuthedLoader,
+        children: [
+          adoptionsRoutes,
+          pagesRoutes,
+          formsRoutes,
+          usersRoutes,
+          emailingRoutes,
+          ...commonRoutes,
+        ],
+      },
     ],
   },
 ];

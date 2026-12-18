@@ -121,12 +121,19 @@ export const completeOAuthCallback = async (
   return data.user;
 };
 
+const CURRENT_USER_STALE_TIME_MS = 10_000;
+
 export const userMustBeAuthedLoader = async () => {
   try {
-    await queryClient.ensureQueryData({
+    const result = await queryClient.ensureQueryData({
       queryKey: ["currentUser"],
       queryFn: getCurrentUser,
+      staleTime: CURRENT_USER_STALE_TIME_MS,
+      retry: false,
     });
+    if (!result.data) {
+      return redirect("/login");
+    }
     return null;
   } catch {
     return redirect("/login");
@@ -135,11 +142,16 @@ export const userMustBeAuthedLoader = async () => {
 
 export const userMustNotBeAuthedLoader = async () => {
   try {
-    await queryClient.ensureQueryData({
+    const result = await queryClient.ensureQueryData({
       queryKey: ["currentUser"],
       queryFn: getCurrentUser,
+      staleTime: CURRENT_USER_STALE_TIME_MS,
+      retry: false,
     });
-    return redirect("/");
+    if (result.data) {
+      return redirect("/");
+    }
+    return null;
   } catch {
     return null;
   }

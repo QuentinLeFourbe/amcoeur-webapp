@@ -176,7 +176,7 @@ Focused piece of work contributing to the parent ticket.
 Avant de passer un ticket `AMC-XX` en **`Terminé(e)`** (`transition_id: "41"`), vérifier :
 
 - [ ] **Typage strict** : zéro `any` TypeScript ; types partagés ajoutés/étendus dans `@amcoeur/types` si front + back.
-- [ ] **Architecture & conventions (`GEMINI.md`)** : pattern MVC respecté, code en anglais, commentaires techniques en français, UI traduite via `i18next` si applicable, respect du filtrage `Unsubscribes` pour toute opération Contacts.
+- [ ] **Architecture & conventions (`GEMINI.md`)** : pattern MVC respecté, code et commentaires techniques en anglais, UI traduite via `i18next` si applicable, respect du filtrage `Unsubscribes` pour toute opération Contacts.
 - [ ] **Qualité Nx** : lint, tests et build passent via `pnpm nx` (`affected` ou ciblés).
 - [ ] **Documentation synchronisée** : fichiers `docs/` concernés créés/mis à jour dans la même PR avec `jira: [AMC-XX]` dans le frontmatter YAML, et lien web ajouté sur Jira si pertinent.
 - [ ] **PR GitHub** : liée au ticket (`jira_create_remote_issue_link`), revue validée et mergée sur `main`.

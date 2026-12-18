@@ -1,3 +1,29 @@
 import { QueryClient } from "@tanstack/react-query";
+import axios from "axios";
 
-export const queryClient = new QueryClient();
+const NON_RETRYABLE_HTTP_STATUSES = new Set([401, 403]);
+
+/**
+ * Prevents TanStack Query from retrying authentication/authorization errors (401/403).
+ */
+export const shouldRetryQuery = (
+  failureCount: number,
+  error: unknown,
+): boolean => {
+  if (
+    axios.isAxiosError(error) &&
+    error.response?.status !== undefined &&
+    NON_RETRYABLE_HTTP_STATUSES.has(error.response.status)
+  ) {
+    return false;
+  }
+  return failureCount < 3;
+};
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: shouldRetryQuery,
+    },
+  },
+});
