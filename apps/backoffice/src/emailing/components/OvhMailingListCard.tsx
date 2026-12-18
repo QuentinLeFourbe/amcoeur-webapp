@@ -5,11 +5,12 @@ import { css } from "../../../styled-system/css";
 import Button from "../../global/components/atoms/Button/Button";
 import Card from "../../global/components/atoms/Card/Card";
 import Input from "../../global/components/atoms/Input/Input";
+import { RemoveSubscriberVariables } from "../hooks/useContacts";
 import { MailingListStatsResponse } from "../types";
 
 type OvhMailingListCardProps = {
   refreshMutation: UseMutationResult<MailingListStatsResponse, Error, void>;
-  removeMutation: UseMutationResult<string, Error, string>;
+  removeMutation: UseMutationResult<string, Error, RemoveSubscriberVariables>;
   emailToRemove: string | null;
   onRefresh: () => void;
   onExportOVH: () => void;

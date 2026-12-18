@@ -65,8 +65,71 @@
     "ovhPage": {
       "title": "Abonnés de la liste OVH",
       "description": "{{count}} abonné(s) actuellement enregistré(s) sur {{list}}.",
-      "exportButton": "Exporter la liste OVH (CSV)",
-      "comingSoon": "L'explorateur complet (tableau paginé, statuts croisés, filtres d'anomalies et actions en lot) sera disponible dans la prochaine étape."
+      "exportButton": "Exporter CSV",
+      "exportFilteredButton": "Exporter la vue filtrée (CSV)",
+      "addButton": "Ajouter un abonné",
+      "searchPlaceholder": "Rechercher par email, prénom ou nom...",
+      "resultsCount": "{{count}} abonné(s) affiché(s)",
+      "empty": "Aucun abonné OVH ne correspond à ces critères.",
+      "selectAllAria": "Sélectionner tous les abonnés de cette page",
+      "selectRowAria": "Sélectionner {{email}}",
+      "filters": {
+        "all": "Tous",
+        "unsubscribed_on_ovh": "Désinscrits sur OVH",
+        "ovh_only": "Uniquement sur OVH",
+        "synced": "Synchronisés"
+      },
+      "statuses": {
+        "synced": "Synchronisé",
+        "unsubscribed_on_ovh": "Désinscrit sur OVH",
+        "ovh_only": "Uniquement sur OVH"
+      },
+      "columns": {
+        "email": "Email",
+        "contact": "Contact local",
+        "status": "Statut croisé",
+        "actions": "Actions"
+      },
+      "noLocalContact": "Absent de la base locale",
+      "bulkBar": {
+        "selected": "{{count}} abonné(s) sélectionné(s)",
+        "repatriate": "Rapatrier en local ({{count}})",
+        "remove": "Retirer d'OVH ({{count}})",
+        "clear": "Effacer la sélection"
+      },
+      "actions": {
+        "repatriateTitle": "Rapatrier dans les contacts locaux",
+        "removeTitle": "Retirer de la liste OVH"
+      },
+      "feedback": {
+        "added": "{{email}} a été ajouté à la liste OVH.",
+        "alreadyPresent": "{{email}} était déjà présent sur la liste OVH.",
+        "removed": "{{count}} abonné(s) retiré(s) d'OVH.",
+        "removedAndBlacklisted": "{{count}} abonné(s) retiré(s) d'OVH et ajouté(s) aux désinscrits.",
+        "removePartialFailed": "{{failed}} échec(s) lors de la suppression OVH.",
+        "repatriated": "{{imported}} contact(s) rapatrié(s) en base locale.",
+        "repatriateSkipped": "{{existing}} déjà en local, {{unsubscribed}} ignoré(s) car désinscrit(s).",
+        "genericError": "Une erreur est survenue lors de l'opération."
+      },
+      "addModal": {
+        "title": "Ajouter un abonné sur OVH",
+        "emailLabel": "Adresse email *",
+        "emailPlaceholder": "exemple@domaine.fr",
+        "confirm": "Ajouter à OVH",
+        "confirmOverride": "Lever la désinscription et ajouter",
+        "unsubscribedWarningTitle": "Attention : adresse dans la liste noire des désinscrits",
+        "unsubscribedWarningBody": "Cette adresse s'est désinscrite le {{date}}. Par respect du RGPD, son ajout est bloqué par défaut.",
+        "overrideCheckbox": "Je confirme que cette personne a demandé à se réinscrire (la retire de la liste noire)."
+      },
+      "removeModal": {
+        "singleTitle": "Retirer un abonné d'OVH",
+        "bulkTitle": "Retirer {{count}} abonné(s) d'OVH",
+        "confirm": "Confirmer le retrait",
+        "ovhOnlyTitle": "Retirer uniquement d'OVH",
+        "ovhOnlyDesc": "Corrige une erreur d'upload ou un doublon sans bloquer l'adresse dans la liste noire.",
+        "blacklistTitle": "Retirer d'OVH et ajouter aux désinscrits",
+        "blacklistDesc": "Ajoute l'adresse à la liste noire RGPD : elle ne sera plus jamais réexportée vers OVH."
+      }
     },
     "unsubscribesPage": {
       "title": "Liste noire des désinscriptions",

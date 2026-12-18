@@ -7,14 +7,19 @@ import * as contactApi from "../../api/contact";
 import { useSyncStatus, useSyncWithOVH } from "../useContacts";
 
 vi.mock("../../api/contact", () => ({
+  addOvhSubscriber: vi.fn(),
+  bulkRemoveOvhSubscribers: vi.fn(),
   createContact: vi.fn(),
   deleteContact: vi.fn(),
   getContacts: vi.fn(),
   getMailingListStats: vi.fn(),
+  getOvhSubscribers: vi.fn(),
   getSyncStatus: vi.fn(),
   importContacts: vi.fn(),
+  purgeUnsubscribedFromOvh: vi.fn(),
   refreshMailingList: vi.fn(),
   removeSubscriber: vi.fn(),
+  repatriateOvhSubscribers: vi.fn(),
   sendEmailCampaign: vi.fn(),
   syncWithOVH: vi.fn(),
 }));
@@ -87,11 +92,14 @@ describe("useContacts emailing hooks", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ["contacts"],
     });
-    expect(invalidateSpy).toHaveBeenCalledTimes(2);
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ["ovh-subscribers"],
+    });
+    expect(invalidateSpy).toHaveBeenCalledTimes(3);
 
-    // Un re-render sur le même jobId déjà complété ne doit pas ré-invalider en boucle
+    // Re-rendering on the same completed jobId must not re-invalidate repeatedly
     rerender({ jobId: "job-42" });
-    expect(invalidateSpy).toHaveBeenCalledTimes(2);
+    expect(invalidateSpy).toHaveBeenCalledTimes(3);
   });
 
   it("does not invalidate stats while sync job is still processing", async () => {

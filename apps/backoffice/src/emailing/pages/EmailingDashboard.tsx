@@ -231,7 +231,7 @@ function EmailingDashboard() {
           removeMutation={removeMutation}
           emailToRemove={emailToRemove}
           onRefresh={handleRefresh}
-          onExportOVH={exportOVHList}
+          onExportOVH={() => void exportOVHList()}
           onExportUnsubscribes={exportUnsubscribes}
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
