@@ -10,9 +10,12 @@ import CreatePage from "./contentPages/pages/CreatePage";
 import HomePageManagement from "./contentPages/pages/HomePageManagement";
 import ManagePage from "./contentPages/pages/ManagePage";
 import ManagePages from "./contentPages/pages/ManagePages";
+import EmailingLayout from "./emailing/components/EmailingLayout";
 import ContactsDashboard from "./emailing/pages/ContactsDashboard";
 import CreateCampaign from "./emailing/pages/CreateCampaign";
 import EmailingDashboard from "./emailing/pages/EmailingDashboard";
+import OvhSubscribersPage from "./emailing/pages/OvhSubscribersPage";
+import UnsubscribesPage from "./emailing/pages/UnsubscribesPage";
 import CreateForm from "./forms/pages/CreateForm";
 import FormsDashboard from "./forms/pages/FormsDashboard";
 import FormsManagement from "./forms/pages/FormsManagement";
@@ -111,9 +114,16 @@ const usersRoutes = {
 const emailingRoutes = {
   path: "emailing",
   children: [
-    { path: "", element: <EmailingDashboard /> },
+    {
+      element: <EmailingLayout />,
+      children: [
+        { index: true, element: <EmailingDashboard /> },
+        { path: "ovh", element: <OvhSubscribersPage /> },
+        { path: "contacts", element: <ContactsDashboard /> },
+        { path: "desinscrits", element: <UnsubscribesPage /> },
+      ],
+    },
     { path: "composer", element: <CreateCampaign /> },
-    { path: "contacts", element: <ContactsDashboard /> },
   ],
 };
 

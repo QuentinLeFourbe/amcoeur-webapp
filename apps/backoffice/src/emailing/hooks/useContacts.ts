@@ -48,10 +48,11 @@ export const useDeleteContact = () => {
   });
 };
 
-export const useGetMailingListStats = () => {
+export const useGetMailingListStats = (enabled = true) => {
   return useQuery({
     queryKey: ["mailing-list-stats"],
     queryFn: getMailingListStats,
+    enabled,
   });
 };
 

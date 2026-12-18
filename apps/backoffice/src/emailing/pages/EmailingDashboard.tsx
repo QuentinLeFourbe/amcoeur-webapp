@@ -132,8 +132,6 @@ function EmailingDashboard() {
 
   return (
     <div className={containerStyle}>
-      <h1 className={titleStyle}>Emailing & Contacts</h1>
-
       <StatsGrid stats={stats} isLoading={isPendingStats} />
 
       <div className={mainGridStyle}>
@@ -215,12 +213,6 @@ const containerStyle = css({
   display: "flex",
   flexDirection: "column",
   gap: "2.5rem",
-});
-
-const titleStyle = css({
-  fontSize: "2xl",
-  fontWeight: "bold",
-  color: "white",
 });
 
 const mainGridStyle = css({

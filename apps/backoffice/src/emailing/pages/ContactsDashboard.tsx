@@ -1,5 +1,5 @@
-import { Contact, UserRole } from "@amcoeur/types";
-import { ArrowLeft, Plus, Search, Trash2 } from "lucide-react";
+import { Contact } from "@amcoeur/types";
+import { Plus, Search, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useDebounceValue } from "usehooks-ts";
 
@@ -11,15 +11,9 @@ import Spinner from "../../global/components/atoms/Spinner/Spinner";
 import Table from "../../global/components/atoms/Table/Table";
 import Modal from "../../global/components/molecules/Modal/Modal";
 import Pagination from "../../global/components/molecules/Pagination/Pagination";
-import { useCurrentUser } from "../../global/hooks/useUser";
-import { checkUserPermissions } from "../../global/utils/user";
 import { useCreateContact, useDeleteContact, useGetContacts, useImportContacts } from "../hooks/useContacts";
 
 function ContactsDashboard() {
-  const { currentUser } = useCurrentUser();
-  const canAccessEmailing = currentUser
-    ? checkUserPermissions(currentUser, [UserRole.ADMIN, UserRole.EMAILING_MANAGER])
-    : false;
   const [currentPage, setCurrentPage] = useState(1);
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounceValue(search, 500);
@@ -77,12 +71,7 @@ function ContactsDashboard() {
     <div className={containerStyle}>
       <div className={headerStyle}>
         <div className={css({ display: "flex", alignItems: "center", gap: "1rem" })}>
-          {canAccessEmailing && (
-            <Button color="secondary" to="/emailing" className={css({ padding: "0.5rem!" })}>
-              <ArrowLeft size={20} />
-            </Button>
-          )}
-          <h1 className={titleStyle}>Base de Contacts</h1>
+          <h2 className={titleStyle}>Base de Contacts</h2>
         </div>
         <div className={actionsStyle}>
           <div className={css({ position: "relative", width: "300px" })}>
@@ -286,18 +275,21 @@ const containerStyle = css({
 
 const headerStyle = css({
   display: "flex",
+  flexWrap: "wrap",
   justifyContent: "space-between",
   alignItems: "center",
+  gap: "1rem",
 });
 
 const titleStyle = css({
-  fontSize: "2xl",
+  fontSize: "xl",
   fontWeight: "bold",
   color: "white",
 });
 
 const actionsStyle = css({
   display: "flex",
+  flexWrap: "wrap",
   gap: "1rem",
 });
 
