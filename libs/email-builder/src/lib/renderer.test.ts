@@ -159,4 +159,51 @@ describe("email-builder renderer", () => {
     expect(html).not.toContain("javascript:alert(1)");
     expect(html).not.toContain("https://should-not-render.example.com");
   });
+
+  it("renders branded header, card framing, typography fallbacks, Markdown link styles, and upgraded footer", async () => {
+    const payload = {
+      subject: "Sauvetage d'hiver",
+      blocks: [
+        { type: "title" as const, content: "Un nouveau refuge" },
+        {
+          type: "text" as const,
+          markdown:
+            "# Actualités\n\n## Soutien\n\nDécouvrez [nos actions](https://amcoeur.org/don).",
+        },
+      ],
+    };
+
+    const html = await renderEmailHtml(
+      payload,
+      "https://api.amcoeur.org/",
+      "https://amcoeur.org/unsubscribe",
+      "contact@amcoeur.org",
+    );
+
+    expect(html).toContain('lang="fr"');
+    expect(html).toContain("border-top:4px solid #E11D48");
+    expect(html).toContain("border-radius:12px");
+    expect(html).toContain("https://api.amcoeur.org/assets/amcoeur_logo.jpg");
+    expect(html).toContain('href="https://amcoeur.org/don"');
+    expect(html).toContain("Faire un don");
+    expect(html).toMatch(/Playfair Display.*Georgia.*Times New Roman/);
+    expect(html).toMatch(/<a[^>]+href="https:\/\/amcoeur\.org\/don"[^>]+style="[^"]*color:#E11D48/i);
+    expect(html).toContain("https://www.facebook.com/amcoeur.protection.animaux");
+    expect(html).toContain("Ensemble pour le bien-être et l&#x27;adoption des animaux");
+    expect(html).toContain("font-size:12px;line-height:20px;color:#666666");
+
+    const cidHtml = await renderEmailHtml(payload, "");
+    expect(cidHtml).toContain("cid:logo_amcoeur");
+
+    const plainText = await renderEmailText(
+      payload,
+      "https://api.amcoeur.org",
+      "https://amcoeur.org/unsubscribe",
+      "contact@amcoeur.org",
+    );
+    expect(plainText).toContain("UN NOUVEAU REFUGE");
+    expect(plainText).toContain("Faire un don");
+    expect(plainText).toContain("Suivez-nous sur Facebook");
+    expect(plainText).toContain("https://amcoeur.org/unsubscribe");
+  });
 });

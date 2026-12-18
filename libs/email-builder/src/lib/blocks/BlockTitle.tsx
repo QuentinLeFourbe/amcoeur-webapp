@@ -18,11 +18,11 @@ export const BlockTitle = ({ content }: TitleBlock) => {
 };
 
 const heading = {
-  fontSize: '24px',
-  lineHeight: '32px',
+  fontSize: '26px',
+  lineHeight: '34px',
   fontWeight: '700',
-  color: '#E11D48', // Rose Amcoeur plus mat
+  color: '#E11D48', // Amcoeur matte rose
   textAlign: 'center' as const,
-  margin: '30px 0',
-  fontFamily: 'Playfair Display, serif',
+  margin: '16px 0 20px',
+  fontFamily: "'Playfair Display', Georgia, 'Times New Roman', serif",
 };
