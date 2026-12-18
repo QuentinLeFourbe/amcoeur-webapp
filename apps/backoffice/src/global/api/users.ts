@@ -10,9 +10,9 @@ export interface CurrentUserResult {
 export const logoutRequest = () => axios.post("/api/auth/logout");
 
 /**
- * Récupère l'utilisateur courant.
- * Une réponse 401 est traduite en `{ data: null }` afin de mettre en cache l'état non authentifié
- * sans déclencher de retries ni de double requête lors de la redirection vers `/login`.
+ * Fetches the currently authenticated user.
+ * Translates a 401 response into `{ data: null }` so the unauthenticated state can be cached
+ * without triggering retries or a second request during `/login` redirection.
  */
 export const getCurrentUser = async (): Promise<CurrentUserResult> => {
   try {

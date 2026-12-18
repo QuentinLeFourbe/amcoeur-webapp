@@ -10,7 +10,7 @@
 - **Pattern MVC** : Respectez l'architecture actuelle (Routes -> Controllers -> Models/Services). Ne pas introduire de DDD ou d'autres architectures complexes sans directive explicite.
 - **Langue** :
   - Code (variables, fonctions, modèles, base de données) : **Anglais obligatoire**.
-  - Commentaires techniques : **Français**.
+  - Commentaires techniques : **Anglais obligatoire**.
   - Interface utilisateur : Support multilingue via `i18next`.
 
 ## 🚀 Déploiement & Ops

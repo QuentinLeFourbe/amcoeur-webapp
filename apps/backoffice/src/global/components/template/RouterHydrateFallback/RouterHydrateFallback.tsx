@@ -2,7 +2,7 @@ import { css } from "../../../../../styled-system/css";
 import Spinner from "../../atoms/Spinner/Spinner";
 
 /**
- * Écran d'attente minimal affiché par React Router pendant la vérification de session initiale.
+ * Minimal loading screen displayed by React Router during initial session verification.
  */
 function RouterHydrateFallback() {
   return (

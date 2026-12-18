@@ -142,7 +142,7 @@ describe("backoffice auth routing and 401 handling", () => {
         expect(screen.getByText("Login Page Rendered")).toBeTruthy();
       });
 
-      // Une seule requête 401 au lieu d'une boucle infinie ou d'un double appel
+      // Single 401 request instead of an infinite loop or redundant second fetch
       expect(getSpy).toHaveBeenCalledTimes(1);
       expect(getSpy).toHaveBeenCalledWith(CURRENT_USER_ENDPOINT);
       expect(memoryRouter.state.location.pathname).toBe("/login");

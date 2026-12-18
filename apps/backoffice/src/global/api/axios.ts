@@ -18,7 +18,7 @@ export const logout = async () => {
   try {
     await axios.post("/api/auth/logout");
   } catch {
-    // Nettoie toujours l'état client même si la session est déjà expirée
+    // Always clear client state even if the session is already expired
   } finally {
     queryClient.setQueryData(["currentUser"], { data: null });
     void router.navigate("/login", { replace: true });
@@ -26,9 +26,9 @@ export const logout = async () => {
 };
 
 /**
- * Intercepteur global 401 :
- * - Ignore la sonde `/api/users/current` (gérée directement par les loaders React Router)
- * - N'interrompt jamais une navigation déjà en cours vers `/login`
+ * Global 401 response interceptor:
+ * - Ignores the `/api/users/current` auth probe (handled directly by React Router loaders)
+ * - Never interrupts an in-flight navigation to `/login`
  */
 export const handleUnauthorizedResponse = (
   error: AxiosError,

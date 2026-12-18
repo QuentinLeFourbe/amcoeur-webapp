@@ -4,7 +4,7 @@ import axios from "axios";
 const NON_RETRYABLE_HTTP_STATUSES = new Set([401, 403]);
 
 /**
- * Empêche TanStack Query de réessayer automatiquement sur les erreurs d'authentification (401/403).
+ * Prevents TanStack Query from retrying authentication/authorization errors (401/403).
  */
 export const shouldRetryQuery = (
   failureCount: number,
