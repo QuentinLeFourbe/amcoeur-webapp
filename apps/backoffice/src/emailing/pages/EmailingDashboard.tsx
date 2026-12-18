@@ -1,15 +1,18 @@
 import axios from "axios";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { css } from "../../../styled-system/css";
 import Modal from "../../global/components/molecules/Modal/Modal";
 import { exportContacts, exportOVHList, exportUnsubscribes } from "../api/contact";
 import { LocalContactsCard } from "../components/LocalContactsCard";
 import { OvhMailingListCard } from "../components/OvhMailingListCard";
+import { RgpdAlertBanner } from "../components/RgpdAlertBanner";
 import { StatsGrid } from "../components/StatsGrid";
 import {
   useGetMailingListStats,
   useImportContacts,
+  usePurgeUnsubscribed,
   useRefreshMailingList,
   useRemoveSubscriber,
   useSyncStatus,
@@ -18,14 +21,18 @@ import {
 import { isSyncDryRunResponse, isSyncStartResponse } from "../types";
 
 const SYNC_JOB_KEY = "amcoeur_active_sync_job";
+const PURGE_JOB_KEY = "amcoeur_active_purge_job";
 
 function EmailingDashboard() {
+  const { t } = useTranslation();
   const [searchQuery, setSearchQuery] = useState("");
   const [showSyncPreview, setShowSyncPreview] = useState(false);
   const [emailToRemove, setEmailToRemove] = useState<string | null>(null);
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
+  const [alreadyCleanNotice, setAlreadyCleanNotice] = useState(false);
+  const [purgeErrorMessage, setPurgeErrorMessage] = useState<string | null>(null);
 
-  // Suivi du job de synchronisation en arrière-plan
+  // Background sync job tracking
   const [activeJobId, setActiveJobId] = useState<string | null>(() =>
     localStorage.getItem(SYNC_JOB_KEY),
   );
@@ -35,7 +42,17 @@ function EmailingDashboard() {
     error: jobStatusError,
   } = useSyncStatus(activeJobId);
 
-  // Nettoie un jobId expiré (404 Redis TTL) du localStorage
+  // Targeted RGPD purge job tracking
+  const [activePurgeJobId, setActivePurgeJobId] = useState<string | null>(() =>
+    localStorage.getItem(PURGE_JOB_KEY),
+  );
+  const {
+    data: purgeJobStatus,
+    isError: isPurgeJobStatusError,
+    error: purgeJobStatusError,
+  } = useSyncStatus(activePurgeJobId);
+
+  // Clean up expired Redis job IDs (404) from localStorage
   useEffect(() => {
     if (
       activeJobId &&
@@ -48,10 +65,23 @@ function EmailingDashboard() {
     }
   }, [activeJobId, isJobStatusError, jobStatusError]);
 
-  // Queries & Mutations (TanStack Query v5 natif)
+  useEffect(() => {
+    if (
+      activePurgeJobId &&
+      isPurgeJobStatusError &&
+      axios.isAxiosError(purgeJobStatusError) &&
+      purgeJobStatusError.response?.status === 404
+    ) {
+      setActivePurgeJobId(null);
+      localStorage.removeItem(PURGE_JOB_KEY);
+    }
+  }, [activePurgeJobId, isPurgeJobStatusError, purgeJobStatusError]);
+
+  // Queries & Mutations (native TanStack Query v5)
   const { data: statsData, isPending: isPendingStats } = useGetMailingListStats();
   const refreshMutation = useRefreshMailingList();
   const syncMutation = useSyncWithOVH();
+  const purgeMutation = usePurgeUnsubscribed();
   const removeMutation = useRemoveSubscriber();
   const importMutation = useImportContacts();
 
@@ -80,7 +110,7 @@ function EmailingDashboard() {
         }
       },
       onError: (error) => {
-        // Si une synchro est déjà active (409), on se rattache au job existant
+        // Attach to already running job on 409 Conflict
         if (axios.isAxiosError(error) && error.response?.status === 409) {
           const responseData = error.response.data as { activeJobId?: string } | undefined;
           if (responseData?.activeJobId) {
@@ -91,6 +121,40 @@ function EmailingDashboard() {
         }
       },
     });
+  };
+
+  const handleConfirmPurge = () => {
+    setPurgeErrorMessage(null);
+    setAlreadyCleanNotice(false);
+    purgeMutation.mutate(undefined, {
+      onSuccess: (data) => {
+        if (data.jobId) {
+          setActivePurgeJobId(data.jobId);
+          localStorage.setItem(PURGE_JOB_KEY, data.jobId);
+        } else {
+          setAlreadyCleanNotice(true);
+        }
+      },
+      onError: (error) => {
+        if (axios.isAxiosError(error) && error.response?.status === 409) {
+          const responseData = error.response.data as { activeJobId?: string } | undefined;
+          if (responseData?.activeJobId) {
+            setActivePurgeJobId(responseData.activeJobId);
+            localStorage.setItem(PURGE_JOB_KEY, responseData.activeJobId);
+            return;
+          }
+        }
+        setPurgeErrorMessage(t("emailing.rgpdBanner.purgeError"));
+      },
+    });
+  };
+
+  const handleClosePurgeStatus = () => {
+    setActivePurgeJobId(null);
+    localStorage.removeItem(PURGE_JOB_KEY);
+    setAlreadyCleanNotice(false);
+    setPurgeErrorMessage(null);
+    purgeMutation.reset();
   };
 
   const handleCancelSync = () => {
@@ -113,11 +177,13 @@ function EmailingDashboard() {
     }
   };
 
-  // Stats computed
   const stats = statsData || {
     ovh: { count: 0, emails: [] as string[], name: "" },
     db: { contactsCount: 0, unsubscribesCount: 0 },
+    audit: undefined,
   };
+
+  const unsubscribedInOvh = stats.audit?.unsubscribedInOvh ?? [];
 
   const syncSummary = isSyncDryRunResponse(syncMutation.data)
     ? syncMutation.data.summary
@@ -132,6 +198,17 @@ function EmailingDashboard() {
 
   return (
     <div className={containerStyle}>
+      <RgpdAlertBanner
+        unsubscribedInOvh={unsubscribedInOvh}
+        isPurging={purgeMutation.isPending}
+        purgeErrorMessage={purgeErrorMessage}
+        alreadyCleanNotice={alreadyCleanNotice}
+        activePurgeJobId={activePurgeJobId}
+        purgeJobStatus={purgeJobStatus || null}
+        onConfirmPurge={handleConfirmPurge}
+        onClosePurgeStatus={handleClosePurgeStatus}
+      />
+
       <StatsGrid stats={stats} isLoading={isPendingStats} />
 
       <div className={mainGridStyle}>
@@ -212,7 +289,7 @@ function EmailingDashboard() {
 const containerStyle = css({
   display: "flex",
   flexDirection: "column",
-  gap: "2.5rem",
+  gap: "2rem",
 });
 
 const mainGridStyle = css({

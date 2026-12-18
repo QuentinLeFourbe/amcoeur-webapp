@@ -5,6 +5,7 @@ import {
   ContactImportResponse,
   MailingListStatsResponse,
   PaginatedContactsResponse,
+  PurgeUnsubscribedResponse,
   SyncJobStatus,
   SyncResponse,
 } from "../types";
@@ -84,6 +85,17 @@ export const syncWithOVH = async (dryRun = false): Promise<SyncResponse> => {
     {},
     {
       params: { dryRun },
+      withCredentials: true,
+    },
+  );
+  return response.data;
+};
+
+export const purgeUnsubscribedFromOvh = async (): Promise<PurgeUnsubscribedResponse> => {
+  const response = await axios.post<PurgeUnsubscribedResponse>(
+    `/api/emailing/purge-unsubscribed`,
+    {},
+    {
       withCredentials: true,
     },
   );

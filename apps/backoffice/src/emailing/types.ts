@@ -1,17 +1,15 @@
-import { Contact } from "@amcoeur/types";
+import {
+  Contact,
+  MailingListStatsResponse,
+  OvhHealthAudit,
+  PurgeUnsubscribedResponse,
+} from "@amcoeur/types";
 
-export interface MailingListStatsResponse {
-  ovh: {
-    count: number;
-    name: string;
-    emails: string[];
-    fetchedAt?: string;
-  };
-  db: {
-    contactsCount: number;
-    unsubscribesCount: number;
-  };
-}
+export type {
+  MailingListStatsResponse,
+  OvhHealthAudit,
+  PurgeUnsubscribedResponse,
+};
 
 export interface PaginatedContactsResponse {
   data: Contact[];

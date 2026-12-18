@@ -9,6 +9,7 @@ import {
   getMailingListStats,
   getSyncStatus,
   importContacts,
+  purgeUnsubscribedFromOvh,
   refreshMailingList,
   removeSubscriber,
   sendEmailCampaign,
@@ -69,6 +70,19 @@ export const useRefreshMailingList = () => {
 export const useSyncWithOVH = () => {
   return useMutation({
     mutationFn: (dryRun: boolean) => syncWithOVH(dryRun),
+  });
+};
+
+export const usePurgeUnsubscribed = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => purgeUnsubscribedFromOvh(),
+    onSuccess: (data) => {
+      // Refresh immediately if OVH was already clean (no background job started)
+      if (!data.jobId) {
+        void queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
+      }
+    },
   });
 };
 

@@ -6,7 +6,11 @@ import Unsubscribe from "../../models/unsubscribe.js";
 import * as jobService from "../../services/jobService.js";
 import * as mailingListService from "../../services/mailingListService.js";
 import {
+  computeOvhHealthAudit,
   executeSyncJob,
+  getMailingListStats,
+  getOvhHealthAudit,
+  purgeUnsubscribedFromOvh,
   removeSubscriber,
   syncWithOVH,
 } from "../emailing.js";
@@ -360,6 +364,192 @@ describe("emailing controller", () => {
 
       expect(Unsubscribe.findOneAndUpdate).not.toHaveBeenCalled();
       expect(res.status).toHaveBeenCalledWith(500);
+    });
+  });
+
+  describe("computeOvhHealthAudit", () => {
+    it("cross-references OVH, Contacts, and Unsubscribes with case-insensitive normalization", () => {
+      const audit = computeOvhHealthAudit({
+        ovhSubscribers: [
+          "Synced@Example.com",
+          "UNSUB-B@example.com",
+          "unsub-a@example.com",
+          "ovh-only@example.com",
+          "synced@example.com", // duplicate casing
+        ],
+        contactEmails: [
+          "synced@example.com",
+          "pending@example.com",
+          "unsub-a@example.com",
+          "not-an-email",
+        ],
+        unsubscribedEmails: [" unsub-a@example.com ", "unsub-b@example.com"],
+        fetchedAt: "2026-12-18T08:00:00.000Z",
+      });
+
+      expect(audit).toEqual({
+        ovhCount: 5,
+        contactsCount: 4,
+        unsubscribesCount: 2,
+        unsubscribedInOvh: ["unsub-a@example.com", "unsub-b@example.com"],
+        ovhOnlyCount: 1,
+        pendingToOvhCount: 1,
+        syncedCount: 1,
+        fetchedAt: "2026-12-18T08:00:00.000Z",
+      });
+    });
+  });
+
+  describe("getMailingListStats and getOvhHealthAudit", () => {
+    it("returns full stats payload including cross-referenced audit", async () => {
+      vi.mocked(
+        mailingListService.getMailingListSubscribersWithMeta,
+      ).mockResolvedValue({
+        subscribers: ["ok@example.com", "bad@example.com"],
+        fetchedAt: "2026-12-18T08:00:00.000Z",
+        fromCache: true,
+      });
+      vi.mocked(Unsubscribe.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([{ email: "bad@example.com" }]),
+      } as never);
+      vi.mocked(Contact.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([{ email: "ok@example.com" }]),
+      } as never);
+
+      const res = createMockResponse();
+      await getMailingListStats({} as Request, res);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          audit: expect.objectContaining({
+            unsubscribedInOvh: ["bad@example.com"],
+            syncedCount: 1,
+            ovhOnlyCount: 0,
+            pendingToOvhCount: 0,
+          }),
+        }),
+      );
+    });
+
+    it("supports forceRefresh on GET /audit", async () => {
+      vi.mocked(
+        mailingListService.getMailingListSubscribersWithMeta,
+      ).mockResolvedValue({
+        subscribers: [],
+        fetchedAt: "2026-12-18T08:05:00.000Z",
+        fromCache: false,
+      });
+      vi.mocked(Unsubscribe.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([]),
+      } as never);
+      vi.mocked(Contact.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([]),
+      } as never);
+
+      const req = { query: { forceRefresh: "true" } } as unknown as Request;
+      const res = createMockResponse();
+
+      await getOvhHealthAudit(req, res);
+
+      expect(
+        mailingListService.getMailingListSubscribersWithMeta,
+      ).toHaveBeenCalledWith("amcoeur.org", "amcoeur", { forceRefresh: true });
+      expect(res.status).toHaveBeenCalledWith(200);
+    });
+  });
+
+  describe("purgeUnsubscribedFromOvh", () => {
+    it("returns 200 with jobId null when no unsubscribed emails exist on OVH", async () => {
+      vi.mocked(
+        mailingListService.getMailingListSubscribersWithMeta,
+      ).mockResolvedValue({
+        subscribers: ["clean@example.com"],
+        fetchedAt: "2026-12-18T08:05:00.000Z",
+        fromCache: false,
+      });
+      vi.mocked(Unsubscribe.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([{ email: "other@example.com" }]),
+      } as never);
+
+      const res = createMockResponse();
+      await purgeUnsubscribedFromOvh({} as Request, res);
+
+      expect(
+        mailingListService.getMailingListSubscribersWithMeta,
+      ).toHaveBeenCalledWith("amcoeur.org", "amcoeur", { forceRefresh: true });
+      expect(jobService.acquireSyncLock).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({
+        message: "Aucun désinscrit présent sur OVH",
+        jobId: null,
+        totalToRemove: 0,
+      });
+    });
+
+    it("returns 409 Conflict with activeJobId when another sync job holds the lock", async () => {
+      vi.mocked(
+        mailingListService.getMailingListSubscribersWithMeta,
+      ).mockResolvedValue({
+        subscribers: ["unsub@example.com"],
+        fetchedAt: "2026-12-18T08:05:00.000Z",
+        fromCache: false,
+      });
+      vi.mocked(Unsubscribe.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([{ email: "unsub@example.com" }]),
+      } as never);
+      vi.mocked(jobService.acquireSyncLock).mockResolvedValue(false);
+      vi.mocked(jobService.getActiveSyncJobId).mockResolvedValue("active-sync-9");
+
+      const res = createMockResponse();
+      await purgeUnsubscribedFromOvh({} as Request, res);
+
+      expect(res.status).toHaveBeenCalledWith(409);
+      expect(res.json).toHaveBeenCalledWith({
+        message: "Une synchronisation est déjà en cours",
+        activeJobId: "active-sync-9",
+      });
+    });
+
+    it("acquires lock, creates job, and returns 202 with jobId and totalToRemove", async () => {
+      vi.mocked(
+        mailingListService.getMailingListSubscribersWithMeta,
+      ).mockResolvedValue({
+        subscribers: ["Unsub@Example.com", "clean@example.com"],
+        fetchedAt: "2026-12-18T08:05:00.000Z",
+        fromCache: false,
+      });
+      vi.mocked(Unsubscribe.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([{ email: "unsub@example.com" }]),
+      } as never);
+      vi.mocked(jobService.acquireSyncLock).mockResolvedValue(true);
+      vi.mocked(jobService.createSyncJob).mockResolvedValue({
+        id: "purge-job",
+        status: "pending",
+        total: 1,
+        processed: 0,
+        added: 0,
+        removed: 0,
+        errors: 0,
+        failedItems: [],
+        startedAt: new Date(),
+        updatedAt: new Date(),
+      });
+      vi.mocked(mailingListService.removeFromMailingList).mockResolvedValue({
+        notFound: false,
+      });
+
+      const res = createMockResponse();
+      await purgeUnsubscribedFromOvh({} as Request, res);
+
+      expect(jobService.acquireSyncLock).toHaveBeenCalledTimes(1);
+      expect(jobService.createSyncJob).toHaveBeenCalledWith(expect.any(String), 1);
+      expect(res.status).toHaveBeenCalledWith(202);
+      expect(res.json).toHaveBeenCalledWith({
+        message: "Purge des désinscrits lancée en arrière-plan",
+        jobId: expect.any(String),
+        totalToRemove: 1,
+      });
     });
   });
 });

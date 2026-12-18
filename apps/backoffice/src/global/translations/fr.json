@@ -33,6 +33,35 @@
       "contacts": "Contacts locaux",
       "unsubscribes": "Désinscriptions"
     },
+    "stats": {
+      "ovhSubscribers": "Abonnés OVH ({{name}})",
+      "syncedSubtitle": "{{count}} synchronisé(s) avec la base locale",
+      "unsubscribedInOvh": "Désinscrits sur OVH",
+      "rgpdOk": "Conforme RGPD",
+      "rgpdActionRequired": "Action RGPD requise",
+      "syncDrift": "Écarts de synchro",
+      "syncDriftDetail": "{{pending}} à envoyer · {{ovhOnly}} uniquement OVH",
+      "syncAligned": "Bases alignées",
+      "localContacts": "Contacts locaux",
+      "localContactsSubtitle": "Consulter la base locale",
+      "blacklist": "Liste noire (désinscrits)",
+      "blacklistSubtitle": "Gérer les désinscriptions"
+    },
+    "rgpdBanner": {
+      "title": "Alerte RGPD : {{count}} désinscrit(s) présent(s) sur la liste OVH",
+      "description": "Ces personnes se sont désinscrites mais figurent encore dans la mailing list OVH (ex. suite à un import manuel sur OVH). Purgez-les avant tout nouvel envoi.",
+      "showEmails": "Voir les emails concernés ({{count}})",
+      "hideEmails": "Masquer la liste",
+      "purgeButton": "Purger les désinscrits d'OVH",
+      "purgingButton": "Purge en cours...",
+      "alreadyClean": "La liste OVH a été revérifiée : aucun désinscrit n'est présent.",
+      "purgeSuccess": "Purge terminée : {{removed}} désinscrit(s) retiré(s) d'OVH.",
+      "purgeError": "Impossible de lancer la purge des désinscrits sur OVH.",
+      "modalTitle": "Confirmer la purge RGPD sur OVH",
+      "modalConfirm": "Purger {{count}} abonné(s)",
+      "modalBody": "Vous êtes sur le point de retirer immédiatement {{count}} adresse(s) désinscrite(s) de la liste de diffusion OVH. Une lecture fraîche d'OVH sera effectuée avant suppression.",
+      "modalHint": "Cette action ne touche qu'aux personnes déjà enregistrées dans la table des désinscriptions."
+    },
     "ovhPage": {
       "title": "Abonnés de la liste OVH",
       "description": "{{count}} abonné(s) actuellement enregistré(s) sur {{list}}.",
