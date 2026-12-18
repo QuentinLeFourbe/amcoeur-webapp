@@ -128,7 +128,7 @@ function CreateCampaign() {
   const [formData, setFormData] = useState<EmailCampaignDto | null>(null);
   const isSubmittingRef = useRef(false);
 
-  const { register, control, handleSubmit, watch, reset, formState: { errors } } = useForm<EmailCampaignDto>({
+  const { register, control, handleSubmit, watch, reset, setValue, formState: { errors } } = useForm<EmailCampaignDto>({
     resolver: zodResolver(emailCampaignSchema),
     defaultValues: initial.defaults,
   });
@@ -311,10 +311,10 @@ function CreateCampaign() {
             </FormInput>
           </div>
 
-          <EmailBlocksEditor 
+          <EmailBlocksEditor
             control={control}
             register={register}
-            setValue={(name, value) => reset({ ...campaign, [name]: value })}
+            setValue={setValue}
             blocks={campaign.blocks || []}
           />
         </div>
