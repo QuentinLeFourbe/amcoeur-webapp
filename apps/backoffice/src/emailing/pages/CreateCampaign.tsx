@@ -201,6 +201,15 @@ function CreateCampaign() {
             }))
           };
         }
+        if (block.type === EmailBlockType.BUTTON) {
+          return {
+            type: "button",
+            label: block.label,
+            url: block.url,
+            variant: block.variant,
+            align: block.align,
+          };
+        }
         return { type: "title", content: "" }; // Fallback
       }) as EmailPayload["blocks"]
     };

@@ -1735,6 +1735,67 @@ describe("emailing controller", () => {
       ]);
     });
 
+    it("preserves CTA button blocks in snapshots and sends campaigns with button blocks", async () => {
+      const snapshots = toCampaignBlockSnapshots([
+        {
+          type: EmailBlockType.BUTTON,
+          label: "Faire un don",
+          url: "https://amcoeur.org/don",
+          variant: "primary",
+          align: "center",
+        },
+      ] as never);
+
+      expect(snapshots).toEqual([
+        {
+          type: EmailBlockType.BUTTON,
+          label: "Faire un don",
+          url: "https://amcoeur.org/don",
+          variant: "primary",
+          align: "center",
+        },
+      ]);
+
+      const res = createMockResponse();
+      await sendCampaign(
+        buildReq({
+          subject: "Appel aux dons",
+          targetEmail: "tester@example.com",
+          blocks: [
+            {
+              type: EmailBlockType.BUTTON,
+              label: "Faire un don",
+              url: "https://amcoeur.org/don",
+              variant: "primary",
+              align: "center",
+            },
+          ],
+        }),
+        res,
+      );
+
+      expect(emailGeneratorService.generateEmailHtml).toHaveBeenCalledWith(
+        [
+          {
+            type: EmailBlockType.BUTTON,
+            label: "Faire un don",
+            url: "https://amcoeur.org/don",
+            variant: "primary",
+            align: "center",
+          },
+        ],
+        "Appel aux dons",
+        "https://api.amcoeur.org",
+        expect.stringContaining("unsubscribe"),
+        "contact@amcoeur.org",
+      );
+      expect(Campaign.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          blocks: snapshots,
+        }),
+      );
+    });
+
     it("paginates campaigns newest first", async () => {
       vi.mocked(Campaign.countDocuments).mockResolvedValue(25 as never);
       const limit = vi.fn().mockResolvedValue([

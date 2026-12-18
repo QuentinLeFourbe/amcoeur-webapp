@@ -1,6 +1,9 @@
 import {
   EmailBlock,
   EmailBlockType,
+  EmailButtonAlign,
+  EmailButtonBlock,
+  EmailButtonVariant,
   EmailCampaignDto,
   EmailImageBlock,
   ImageAspectRatio,
@@ -10,6 +13,7 @@ import {
 import {
   AlignLeft,
   Image as ImageIcon,
+  MousePointerClick,
   RefreshCw,
   Trash2,
   Type,
@@ -31,6 +35,11 @@ import FormCodeArea from "../../global/components/molecules/Form/FormCodeArea";
 import FormInput from "../../global/components/molecules/Form/FormInput";
 import FormSelect from "../../global/components/molecules/Form/FormSelect";
 import DynamicContainer from "../../global/components/organisms/DynamicContainer/DynamicContainer";
+import {
+  CTA_BUTTON_PRESETS,
+  CTA_CUSTOM_PRESET_ID,
+  resolveCtaPresetId,
+} from "../constants/ctaPresets";
 
 interface EmailBlocksEditorProps {
   control: Control<EmailCampaignDto>;
@@ -69,6 +78,18 @@ const getImageFieldError = (
     | FieldErrors<EmailImageBlock>
     | undefined;
   const message = blockErrors?.images?.[imgIndex]?.[field]?.message;
+  return typeof message === "string" ? message : undefined;
+};
+
+const getButtonFieldError = (
+  errors: FieldErrors<EmailCampaignDto> | undefined,
+  blockIndex: number,
+  field: "label" | "url",
+): string | undefined => {
+  const blockErrors = errors?.blocks?.[blockIndex] as
+    | FieldErrors<EmailButtonBlock>
+    | undefined;
+  const message = blockErrors?.[field]?.message;
   return typeof message === "string" ? message : undefined;
 };
 
@@ -289,6 +310,69 @@ export const EmailBlocksEditor = ({
     {
       label: t("emailing.composer.imageBlock.clickActions.link"),
       value: ImageClickAction.LINK,
+    },
+  ];
+
+  const handleButtonPresetChange = (blockIndex: number, nextPresetId: string) => {
+    if (nextPresetId === CTA_CUSTOM_PRESET_ID) {
+      const currentBlock = blocks[blockIndex];
+      if (
+        currentBlock?.type === EmailBlockType.BUTTON &&
+        resolveCtaPresetId(currentBlock.url) !== CTA_CUSTOM_PRESET_ID
+      ) {
+        setValue(`blocks.${blockIndex}.url`, "", {
+          shouldDirty: true,
+          shouldValidate: true,
+        });
+      }
+      return;
+    }
+
+    const preset = CTA_BUTTON_PRESETS.find((item) => item.id === nextPresetId);
+    if (!preset) {
+      return;
+    }
+
+    setValue(`blocks.${blockIndex}.label`, t(preset.labelKey), {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+    setValue(`blocks.${blockIndex}.url`, preset.url, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+  };
+
+  const buttonPresetOptions = [
+    ...CTA_BUTTON_PRESETS.map((preset) => ({
+      label: t(preset.labelKey),
+      value: preset.id,
+    })),
+    {
+      label: t("emailing.composer.buttonBlock.customPreset"),
+      value: CTA_CUSTOM_PRESET_ID,
+    },
+  ];
+
+  const buttonVariantOptions = [
+    {
+      label: t("emailing.composer.buttonBlock.variants.primary"),
+      value: EmailButtonVariant.PRIMARY,
+    },
+    {
+      label: t("emailing.composer.buttonBlock.variants.secondary"),
+      value: EmailButtonVariant.SECONDARY,
+    },
+  ];
+
+  const buttonAlignOptions = [
+    {
+      label: t("emailing.composer.buttonBlock.alignments.center"),
+      value: EmailButtonAlign.CENTER,
+    },
+    {
+      label: t("emailing.composer.buttonBlock.alignments.left"),
+      value: EmailButtonAlign.LEFT,
     },
   ];
 
@@ -570,6 +654,73 @@ export const EmailBlocksEditor = ({
                   </div>
                 </div>
               )}
+
+              {block.type === EmailBlockType.BUTTON && (() => {
+                const activePresetId = resolveCtaPresetId(block.url);
+                const isCustomPreset = activePresetId === CTA_CUSTOM_PRESET_ID;
+
+                return (
+                  <div className={buttonBlockGridStyle}>
+                    <FormSelect
+                      options={buttonPresetOptions}
+                      value={activePresetId}
+                      onChange={(val) => handleButtonPresetChange(index, val)}
+                    >
+                      {t("emailing.composer.buttonBlock.presetLabel")}
+                    </FormSelect>
+                    <div className={buttonTwoColumnRowStyle}>
+                      <FormInput
+                        register={register(`blocks.${index}.label`)}
+                        placeholder={t(
+                          "emailing.composer.buttonBlock.labelPlaceholder",
+                        )}
+                        errorMessage={getButtonFieldError(errors, index, "label")}
+                      >
+                        {t("emailing.composer.buttonBlock.labelLabel")}
+                      </FormInput>
+                      <FormInput
+                        type="url"
+                        register={register(`blocks.${index}.url`)}
+                        placeholder={t(
+                          "emailing.composer.buttonBlock.urlPlaceholder",
+                        )}
+                        readOnly={!isCustomPreset}
+                        errorMessage={getButtonFieldError(errors, index, "url")}
+                      >
+                        {t("emailing.composer.buttonBlock.urlLabel")}
+                      </FormInput>
+                    </div>
+                    <div className={buttonTwoColumnRowStyle}>
+                      <FormSelect
+                        options={buttonVariantOptions}
+                        value={block.variant ?? EmailButtonVariant.PRIMARY}
+                        onChange={(val) =>
+                          setValue(
+                            `blocks.${index}.variant`,
+                            val as EmailButtonVariant,
+                            { shouldDirty: true },
+                          )
+                        }
+                      >
+                        {t("emailing.composer.buttonBlock.variantLabel")}
+                      </FormSelect>
+                      <FormSelect
+                        options={buttonAlignOptions}
+                        value={block.align ?? EmailButtonAlign.CENTER}
+                        onChange={(val) =>
+                          setValue(
+                            `blocks.${index}.align`,
+                            val as EmailButtonAlign,
+                            { shouldDirty: true },
+                          )
+                        }
+                      >
+                        {t("emailing.composer.buttonBlock.alignLabel")}
+                      </FormSelect>
+                    </div>
+                  </div>
+                );
+              })()}
             </DynamicContainer>
           );
         })}
@@ -602,6 +753,21 @@ export const EmailBlocksEditor = ({
         >
           <ImageIcon size={18} /> Images
         </button>
+        <button
+          type="button"
+          onClick={() =>
+            append({
+              type: EmailBlockType.BUTTON,
+              label: t(CTA_BUTTON_PRESETS[0].labelKey),
+              url: CTA_BUTTON_PRESETS[0].url,
+              variant: EmailButtonVariant.PRIMARY,
+              align: EmailButtonAlign.CENTER,
+            })
+          }
+          className={addBlockButtonStyle}
+        >
+          <MousePointerClick size={18} /> {t("emailing.composer.addButton")}
+        </button>
       </div>
     </>
   );
@@ -612,8 +778,19 @@ const blocksContainerStyle = css({
   flexDirection: "column",
   gap: "1rem",
 });
+const buttonBlockGridStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "1rem",
+});
+const buttonTwoColumnRowStyle = css({
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+  gap: "1rem",
+});
 const addButtonsStyle = css({
   display: "flex",
+  flexWrap: "wrap",
   gap: "1.5rem",
   justifyContent: "center",
   padding: "2rem",

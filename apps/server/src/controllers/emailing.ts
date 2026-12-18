@@ -243,6 +243,15 @@ export const toCampaignBlockSnapshots = (
         })),
       };
     }
+    if (block.type === EmailBlockType.BUTTON) {
+      return {
+        type: EmailBlockType.BUTTON,
+        label: block.label,
+        url: block.url,
+        ...(block.variant ? { variant: block.variant } : {}),
+        ...(block.align ? { align: block.align } : {}),
+      };
+    }
     if (block.type === EmailBlockType.TEXT) {
       return { type: EmailBlockType.TEXT, content: block.content };
     }

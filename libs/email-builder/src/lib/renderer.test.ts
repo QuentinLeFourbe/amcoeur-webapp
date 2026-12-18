@@ -206,4 +206,46 @@ describe("email-builder renderer", () => {
     expect(plainText).toContain("Suivez-nous sur Facebook");
     expect(plainText).toContain("https://amcoeur.org/unsubscribe");
   });
+
+  it("renders primary and secondary CTA button blocks safely in HTML and plain text", async () => {
+    const payload = {
+      subject: "Boutons CTA",
+      blocks: [
+        {
+          type: "button" as const,
+          label: "Faire un don",
+          url: "https://amcoeur.org/don",
+          variant: "primary" as const,
+          align: "center" as const,
+        },
+        {
+          type: "button" as const,
+          label: "Voir les adoptions",
+          url: "https://amcoeur.org/adoptions",
+          variant: "secondary" as const,
+          align: "left" as const,
+        },
+        {
+          type: "button" as const,
+          label: "Lien invalide",
+          url: "javascript:alert(1)",
+          variant: "primary" as const,
+          align: "center" as const,
+        },
+      ],
+    };
+
+    const html = await renderEmailHtml(payload, "https://api.amcoeur.org");
+    const text = await renderEmailText(payload, "https://api.amcoeur.org");
+
+    expect(html).toContain('href="https://amcoeur.org/don"');
+    expect(html).toContain("background-color:#E11D48");
+    expect(html).toContain('href="https://amcoeur.org/adoptions"');
+    expect(html).toContain("background-color:#FFFFFF");
+    expect(html).toContain("text-align:left");
+    expect(html).not.toContain("javascript:alert(1)");
+    expect(text).toContain("Faire un don");
+    expect(text).toContain("https://amcoeur.org/don");
+    expect(text).toContain("https://amcoeur.org/adoptions");
+  });
 });

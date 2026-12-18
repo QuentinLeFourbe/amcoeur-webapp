@@ -2,6 +2,8 @@ import "../../../i18n";
 
 import {
   EmailBlockType,
+  EmailButtonAlign,
+  EmailButtonVariant,
   ImageClickAction,
   ImageDisplaySize,
 } from "@amcoeur/types";
@@ -382,6 +384,88 @@ describe("CreateCampaign", () => {
           showZoomHint: false,
         }),
       ],
+    });
+  });
+
+  it("adds CTA button block, switches presets, validates custom link, and submits", async () => {
+    const { container } = renderComposer();
+
+    fireEvent.change(
+      container.querySelector<HTMLInputElement>('input[name="subject"]')!,
+      { target: { value: "Soutien Amcoeur" } },
+    );
+    fireEvent.change(
+      container.querySelector<HTMLInputElement>('input[name="blocks.0.content"]')!,
+      { target: { value: "Aidez nos protégés" } },
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Bouton CTA/i }));
+
+    const labelInput = container.querySelector<HTMLInputElement>(
+      'input[name="blocks.1.label"]',
+    );
+    const urlInput = container.querySelector<HTMLInputElement>(
+      'input[name="blocks.1.url"]',
+    );
+    expect(labelInput).not.toBeNull();
+    expect(urlInput).not.toBeNull();
+    expect(labelInput!.value).toBe("Faire un don");
+    expect(urlInput!.value).toBe("https://amcoeur.org/don");
+    expect(urlInput!.readOnly).toBe(true);
+
+    // Switch preset to Adoptions
+    fireEvent.click(screen.getByRole("button", { name: /^Faire un don$/i }));
+    fireEvent.click(screen.getByText("Voir les animaux à l'adoption"));
+    expect(labelInput!.value).toBe("Voir les animaux à l'adoption");
+    expect(urlInput!.value).toBe("https://amcoeur.org/adoptions");
+
+    // Switch to custom link mode and test validation
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Voir les animaux à l'adoption$/i }),
+    );
+    fireEvent.click(screen.getByText("Lien personnalisé"));
+    expect(urlInput!.readOnly).toBe(false);
+    expect(urlInput!.value).toBe("");
+
+    fireEvent.change(labelInput!, { target: { value: "Réserver mon carton" } });
+    fireEvent.change(urlInput!, { target: { value: "invalid-url" } });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Diffuser la campagne/i }),
+    );
+    const urlError = await screen.findByText(
+      /L'URL doit commencer par http:\/\/ ou https:\/\//i,
+    );
+    expect(urlError).toBeDefined();
+    expect(contactApi.sendEmailCampaign).not.toHaveBeenCalled();
+
+    fireEvent.change(urlInput!, {
+      target: { value: "https://www.helloasso.com/associations/amcoeur/loto" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Principal \(rempli\)/i }));
+    fireEvent.click(screen.getByText("Secondaire (contour)"));
+    fireEvent.click(screen.getByRole("button", { name: /^Centré$/i }));
+    fireEvent.click(screen.getByText("Aligné à gauche"));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Diffuser la campagne/i }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Diffuser à tous les abonnés/i }),
+    );
+
+    await waitFor(() => {
+      expect(contactApi.sendEmailCampaign).toHaveBeenCalledTimes(1);
+    });
+
+    const sentDto = vi.mocked(contactApi.sendEmailCampaign).mock.calls[0][0];
+    expect(sentDto.blocks[1]).toEqual({
+      type: EmailBlockType.BUTTON,
+      label: "Réserver mon carton",
+      url: "https://www.helloasso.com/associations/amcoeur/loto",
+      variant: EmailButtonVariant.SECONDARY,
+      align: EmailButtonAlign.LEFT,
     });
   });
 });

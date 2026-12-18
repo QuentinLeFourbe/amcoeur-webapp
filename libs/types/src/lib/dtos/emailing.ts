@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { Contact } from "../contact.js";
 import type {
   EmailBlockType,
+  EmailButtonAlign,
+  EmailButtonVariant,
   ImageAspectRatio,
   ImageClickAction,
   ImageDisplaySize,
@@ -357,7 +359,14 @@ export interface CampaignImageSnapshot {
 export type CampaignBlockSnapshot =
   | { type: EmailBlockType.TITLE; content: string }
   | { type: EmailBlockType.TEXT; content: string }
-  | { type: EmailBlockType.IMAGE; images: CampaignImageSnapshot[] };
+  | { type: EmailBlockType.IMAGE; images: CampaignImageSnapshot[] }
+  | {
+      type: EmailBlockType.BUTTON;
+      label: string;
+      url: string;
+      variant?: EmailButtonVariant;
+      align?: EmailButtonAlign;
+    };
 
 export interface CampaignHistoryItem {
   _id: string;

@@ -3,6 +3,7 @@ import { EmailLayout } from './blocks/EmailLayout';
 import { BlockTitle } from './blocks/BlockTitle';
 import { BlockText } from './blocks/BlockText';
 import { BlockImage } from './blocks/BlockImage';
+import { BlockButton } from './blocks/BlockButton';
 import { EmailPayload } from './types';
 
 type RenderOptions = {
@@ -73,6 +74,8 @@ export const EmailRenderer = ({ payload, baseUrl, unsubscriptionUrl, contactEmai
             return <BlockText key={index} {...block} />;
           case 'image':
             return <BlockImage key={index} {...block} />;
+          case 'button':
+            return <BlockButton key={index} {...block} />;
           default:
             return null;
         }

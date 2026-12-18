@@ -397,6 +397,33 @@
         "linkUrlPlaceholder": "https://www.helloasso.com/...",
         "showZoomHintLabel": "Afficher l'aide sous l'affiche (cliquer pour agrandir / imprimer)"
       },
+      "addButton": "Bouton CTA",
+      "buttonBlock": {
+        "presetLabel": "Action Amcoeur / Modèle",
+        "customPreset": "Lien personnalisé",
+        "labelLabel": "Texte du bouton",
+        "labelPlaceholder": "Ex : Faire un don",
+        "urlLabel": "Lien de destination",
+        "urlPlaceholder": "https://amcoeur.org/don",
+        "variantLabel": "Style du bouton",
+        "variants": {
+          "primary": "Principal (rempli)",
+          "secondary": "Secondaire (contour)"
+        },
+        "alignLabel": "Alignement",
+        "alignments": {
+          "center": "Centré",
+          "left": "Aligné à gauche"
+        },
+        "presets": {
+          "donate": "Faire un don",
+          "adoptions": "Voir les animaux à l'adoption",
+          "foster": "Devenir famille d'accueil",
+          "volunteer": "Devenir bénévole",
+          "contact": "Nous contacter",
+          "website": "Visiter notre site"
+        }
+      },
       "modal": {
         "title": "Confirmation d'envoi",
         "successTitle": "Notification de succès",

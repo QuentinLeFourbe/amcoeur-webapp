@@ -1,7 +1,7 @@
 /**
  * Supported block types for the email builder.
  */
-export type BlockType = 'title' | 'text' | 'image';
+export type BlockType = 'title' | 'text' | 'image' | 'button';
 
 /**
  * Represents a title block in the email.
@@ -56,10 +56,30 @@ export interface ImageBlock {
   }[];
 }
 
+export type ButtonVariant = 'primary' | 'secondary';
+
+export type ButtonAlign = 'center' | 'left';
+
+/**
+ * Represents a Call-To-Action button block in the email.
+ */
+export interface ButtonBlock {
+  /** The type identifier for the block */
+  type: 'button';
+  /** Visible text label on the CTA button */
+  label: string;
+  /** Destination HTTP(S) URL opened when clicking the button */
+  url: string;
+  /** Visual style variant of the CTA button */
+  variant?: ButtonVariant;
+  /** Horizontal alignment inside the email container */
+  align?: ButtonAlign;
+}
+
 /**
  * Union type representing any possible email block.
  */
-export type EmailBlock = TitleBlock | TextBlock | ImageBlock;
+export type EmailBlock = TitleBlock | TextBlock | ImageBlock | ButtonBlock;
 
 /**
  * The complete data structure for an email campaign.
