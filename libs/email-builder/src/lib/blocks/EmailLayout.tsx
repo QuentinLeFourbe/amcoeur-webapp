@@ -1,16 +1,18 @@
 import * as React from 'react';
 import {
   Body,
+  Column,
   Container,
+  Font,
   Head,
   Hr,
   Html,
   Img,
   Link,
   Preview,
+  Row,
   Section,
   Text,
-  Font,
 } from '@react-email/components';
 
 /**
@@ -25,14 +27,21 @@ interface EmailLayoutProps {
   unsubscriptionUrl?: string;
   /** Contact email address displayed in the footer */
   contactEmail?: string;
+  /** Public Facebook page URL displayed in the footer */
+  facebookUrl?: string;
+  /** Optional public Instagram profile URL displayed in the footer */
+  instagramUrl?: string;
   /** Main content blocks of the email */
   children: React.ReactNode;
 }
 
+const DEFAULT_FACEBOOK_URL =
+  'https://www.facebook.com/amcoeur.protection.animaux';
+
 /**
  * The master layout component for all Amcoeur emails.
  * Handles brand consistency, responsive containers, headers, and footers.
- * 
+ *
  * @param props - Layout configuration and children
  * @returns A complete React Email Html structure
  */
@@ -41,10 +50,17 @@ export const EmailLayout = ({
   baseUrl = '',
   unsubscriptionUrl = 'https://amcoeur.org/unsubscribe',
   contactEmail = 'contact@amcoeur.org',
+  facebookUrl = DEFAULT_FACEBOOK_URL,
+  instagramUrl,
   children,
 }: EmailLayoutProps) => {
+  const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
+  const logoSrc = normalizedBaseUrl.startsWith('http')
+    ? `${normalizedBaseUrl}/assets/amcoeur_logo.jpg`
+    : 'cid:logo_amcoeur';
+
   return (
-    <Html>
+    <Html lang="fr">
       <Head>
         <Font
           fontFamily="Roboto"
@@ -70,20 +86,46 @@ export const EmailLayout = ({
       <Preview>{previewText || ''}</Preview>
       <Body style={main}>
         <Container style={container}>
+          <Section style={header}>
+            <Row>
+              <Column align="left" style={{ verticalAlign: 'middle' }}>
+                <Link href="https://amcoeur.org" style={headerLogoLink}>
+                  <span style={logoBadgeHeader}>
+                    <Img
+                      src={logoSrc}
+                      width="72"
+                      alt="Amcoeur"
+                      style={logoImage}
+                    />
+                  </span>
+                </Link>
+              </Column>
+              <Column align="right" style={{ verticalAlign: 'middle' }}>
+                <Link href="https://amcoeur.org/don" style={donatePill}>
+                  Faire un don
+                </Link>
+              </Column>
+            </Row>
+          </Section>
+
           <Section style={content}>{children}</Section>
 
           <Section style={footer}>
-            <Hr style={hr} />
-            <Img
-              src={baseUrl.startsWith('http') ? `${baseUrl}/assets/amcoeur_logo.jpg` : 'cid:logo_amcoeur'}
-              width="80"
-              alt="Amcoeur"
-              style={logo}
-            />
+            <span style={logoBadgeFooter}>
+              <Img
+                src={logoSrc}
+                width="64"
+                alt="Amcoeur"
+                style={logoImage}
+              />
+            </span>
             <Text style={footerTagline}>
               Amcoeur — Association de protection animale
             </Text>
-            
+            <Text style={footerReassurance}>
+              Ensemble pour le bien-être et l&apos;adoption des animaux
+            </Text>
+
             <Text style={footerLinksWrapper}>
               <Link href="https://amcoeur.org/don" style={{ ...footerLink, fontWeight: 'bold' }}>
                 Faire un don
@@ -98,9 +140,36 @@ export const EmailLayout = ({
               </Link>
             </Text>
 
+            <Text style={footerSocialWrapper}>
+              <Link
+                href={facebookUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={footerSocialLink}
+              >
+                Suivez-nous sur Facebook
+              </Link>
+              {instagramUrl && (
+                <>
+                  <span style={separator}>&nbsp;|&nbsp;</span>
+                  <Link
+                    href={instagramUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={footerSocialLink}
+                  >
+                    Instagram
+                  </Link>
+                </>
+              )}
+            </Text>
+
+            <Hr style={hr} />
+
             <Text style={footerDisclaimer}>
-              Vous recevez ce mail car vous êtes inscrit à notre newsletter.<br />
-              <Link href={unsubscriptionUrl} style={{ color: '#999', textDecoration: 'underline' }}>
+              Vous recevez ce mail car vous êtes inscrit à notre newsletter.
+              <br />
+              <Link href={unsubscriptionUrl} style={unsubscribeLink}>
                 Se désinscrire de la newsletter
               </Link>
             </Text>
@@ -112,41 +181,95 @@ export const EmailLayout = ({
 };
 
 const main = {
-  backgroundColor: '#F5F5F5', // veryPaleGrey
+  backgroundColor: '#F5F5F5',
+  margin: '0',
+  padding: '24px 12px',
   fontFamily: 'Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
 };
 
 const container = {
   margin: '0 auto',
-  padding: '20px 0 48px',
   width: '600px',
   maxWidth: '100%',
   backgroundColor: '#FFFFFF',
+  borderRadius: '12px',
+  border: '1px solid #EAEAEA',
+  borderTop: '4px solid #E11D48',
+  overflow: 'hidden',
+};
+
+const header = {
+  padding: '18px 32px',
+  borderBottom: '1px solid #F3F4F6',
+};
+
+const headerLogoLink = {
+  display: 'inline-block',
+  textDecoration: 'none',
+};
+
+const logoBadgeBase = {
+  display: 'inline-block',
+  backgroundColor: '#FFFFFF',
+  borderRadius: '10px',
+};
+
+const logoBadgeHeader = {
+  ...logoBadgeBase,
+  padding: '6px 10px',
+};
+
+const logoBadgeFooter = {
+  ...logoBadgeBase,
+  padding: '6px 12px',
   border: '1px solid #F0F0F0',
-};
-
-const content = {
-  padding: '0 32px',
-};
-
-const logo = {
   margin: '0 auto',
 };
 
+const logoImage = {
+  display: 'block',
+  margin: '0 auto',
+};
+
+const donatePill = {
+  display: 'inline-block',
+  padding: '8px 14px',
+  borderRadius: '999px',
+  backgroundColor: '#FFF0F5',
+  border: '1px solid #FBCFE8',
+  color: '#E11D48',
+  fontSize: '13px',
+  fontWeight: '600',
+  textDecoration: 'none',
+};
+
+const content = {
+  padding: '24px 32px 16px',
+};
+
 const footer = {
-  padding: '32px',
+  backgroundColor: '#FAFAFA',
+  borderTop: '1px solid #F0F0F0',
+  padding: '28px 32px 32px',
   textAlign: 'center' as const,
 };
 
 const footerTagline = {
   fontSize: '14px',
-  color: '#333',
-  margin: '10px 0',
+  fontWeight: '600',
+  color: '#1F2937',
+  margin: '12px 0 4px',
+};
+
+const footerReassurance = {
+  fontSize: '12px',
+  color: '#666666',
+  margin: '0 0 14px',
 };
 
 const footerLinksWrapper = {
-  fontSize: '12px',
-  margin: '15px 0',
+  fontSize: '13px',
+  margin: '12px 0',
 };
 
 const footerLink = {
@@ -154,19 +277,37 @@ const footerLink = {
   textDecoration: 'none',
 };
 
+const footerSocialWrapper = {
+  fontSize: '13px',
+  margin: '10px 0 0',
+};
+
+const footerSocialLink = {
+  color: '#374151',
+  textDecoration: 'underline',
+};
+
 const separator = {
-  margin: '0 10px',
-  color: '#ddd',
+  margin: '0 8px',
+  color: '#D1D5DB',
 };
 
 const footerDisclaimer = {
-  fontSize: '10px',
-  color: '#999',
-  marginTop: '20px',
-  lineHeight: '16px',
+  fontSize: '12px',
+  color: '#666666',
+  marginTop: '12px',
+  marginBottom: '0',
+  lineHeight: '20px',
+};
+
+const unsubscribeLink = {
+  display: 'inline-block',
+  padding: '6px 4px',
+  color: '#666666',
+  textDecoration: 'underline',
 };
 
 const hr = {
-  borderColor: '#E11D48',
-  margin: '20px 0',
+  borderColor: '#E5E7EB',
+  margin: '16px 0',
 };
