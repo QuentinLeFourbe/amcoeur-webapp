@@ -2,14 +2,18 @@ import { UserRole } from "@amcoeur/types";
 import { Router } from "express";
 
 import {
+  addOvhSubscriber,
+  bulkRemoveOvhSubscribers,
   exportOVHList,
   exportUnsubscribes,
   getMailingListStats,
   getOvhHealthAudit,
+  getOvhSubscribers,
   getSyncStatus,
   purgeUnsubscribedFromOvh,
   refreshMailingList,
   removeSubscriber,
+  repatriateOvhSubscribers,
   sendCampaign,
   syncWithOVH,
 } from "../controllers/emailing.js";
@@ -20,6 +24,10 @@ const router = Router();
 
 router.get("/stats", requiresPermission(UserRole.EMAILING_MANAGER), getMailingListStats);
 router.get("/audit", requiresPermission(UserRole.EMAILING_MANAGER), getOvhHealthAudit);
+router.get("/subscribers", requiresPermission(UserRole.EMAILING_MANAGER), getOvhSubscribers);
+router.post("/subscribers", requiresPermission(UserRole.EMAILING_MANAGER), addOvhSubscriber);
+router.post("/subscribers/bulk-remove", requiresPermission(UserRole.EMAILING_MANAGER), bulkRemoveOvhSubscribers);
+router.post("/subscribers/repatriate", requiresPermission(UserRole.EMAILING_MANAGER), repatriateOvhSubscribers);
 router.get("/sync/status/:jobId", requiresPermission(UserRole.EMAILING_MANAGER), getSyncStatus);
 router.post("/refresh", requiresPermission(UserRole.EMAILING_MANAGER), refreshMailingList);
 router.get("/export-unsubscribes", requiresPermission(UserRole.EMAILING_MANAGER), exportUnsubscribes);

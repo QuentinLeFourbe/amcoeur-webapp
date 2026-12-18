@@ -14,6 +14,7 @@ type ModalProps = {
   cancelText?: string;
   variant?: "danger" | "primary" | "success";
   isLoading?: boolean;
+  confirmDisabled?: boolean;
   hideCancel?: boolean;
 };
 
@@ -27,6 +28,7 @@ const Modal = ({
   cancelText = "Annuler",
   variant = "primary",
   isLoading = false,
+  confirmDisabled = false,
   hideCancel = false,
 }: ModalProps) => {
   return (
@@ -54,7 +56,7 @@ const Modal = ({
           <Button 
             color={variant === "danger" ? "danger" : variant === "success" ? "success" : "primary"} 
             onClick={onConfirm}
-            disabled={isLoading}
+            disabled={isLoading || confirmDisabled}
           >
             {isLoading ? "Chargement..." : confirmText}
           </Button>

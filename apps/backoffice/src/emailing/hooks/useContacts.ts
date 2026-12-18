@@ -3,18 +3,28 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
 import {
+  addOvhSubscriber,
+  bulkRemoveOvhSubscribers,
   createContact,
   deleteContact,
   getContacts,
   getMailingListStats,
+  getOvhSubscribers,
   getSyncStatus,
   importContacts,
   purgeUnsubscribedFromOvh,
   refreshMailingList,
   removeSubscriber,
+  repatriateOvhSubscribers,
   sendEmailCampaign,
   syncWithOVH,
 } from "../api/contact";
+import {
+  AddOvhSubscriberRequest,
+  BulkRemoveOvhSubscribersRequest,
+  OvhSubscriberFilter,
+  RepatriateOvhSubscribersRequest,
+} from "../types";
 
 export const useGetContacts = (
   page: number,
@@ -63,6 +73,55 @@ export const useRefreshMailingList = () => {
     mutationFn: () => refreshMailingList(),
     onSuccess: (data) => {
       queryClient.setQueryData(["mailing-list-stats"], data);
+      void queryClient.invalidateQueries({ queryKey: ["ovh-subscribers"] });
+    },
+  });
+};
+
+export const useGetOvhSubscribers = (
+  page: number,
+  limit: number,
+  search = "",
+  filter: OvhSubscriberFilter = "all",
+) => {
+  return useQuery({
+    queryKey: ["ovh-subscribers", page, limit, search, filter],
+    queryFn: () => getOvhSubscribers(page, limit, search, filter),
+  });
+};
+
+export const useAddOvhSubscriber = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: AddOvhSubscriberRequest) => addOvhSubscriber(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["ovh-subscribers"] });
+      void queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
+    },
+  });
+};
+
+export const useBulkRemoveOvhSubscribers = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: BulkRemoveOvhSubscribersRequest) =>
+      bulkRemoveOvhSubscribers(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["ovh-subscribers"] });
+      void queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
+    },
+  });
+};
+
+export const useRepatriateOvhSubscribers = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: RepatriateOvhSubscribersRequest) =>
+      repatriateOvhSubscribers(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["ovh-subscribers"] });
+      void queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
+      void queryClient.invalidateQueries({ queryKey: ["contacts"] });
     },
   });
 };
@@ -114,6 +173,7 @@ export const useSyncStatus = (jobId: string | null) => {
       invalidatedJobRef.current = jobId;
       void queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
       void queryClient.invalidateQueries({ queryKey: ["contacts"] });
+      void queryClient.invalidateQueries({ queryKey: ["ovh-subscribers"] });
     }
   }, [jobId, query.data?.status, queryClient]);
 
@@ -131,12 +191,22 @@ export const useImportContacts = () => {
   });
 };
 
+export type RemoveSubscriberVariables =
+  | string
+  | { email: string; addToUnsubscribes?: boolean };
+
 export const useRemoveSubscriber = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (email: string) => removeSubscriber(email),
+    mutationFn: (params: RemoveSubscriberVariables) => {
+      if (typeof params === "string") {
+        return removeSubscriber(params, true);
+      }
+      return removeSubscriber(params.email, params.addToUnsubscribes ?? true);
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["mailing-list-stats"] });
+      void queryClient.invalidateQueries({ queryKey: ["ovh-subscribers"] });
     },
   });
 };

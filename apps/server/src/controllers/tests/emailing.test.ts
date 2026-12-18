@@ -6,18 +6,26 @@ import Unsubscribe from "../../models/unsubscribe.js";
 import * as jobService from "../../services/jobService.js";
 import * as mailingListService from "../../services/mailingListService.js";
 import {
+  addOvhSubscriber,
+  buildEnrichedOvhSubscribers,
+  bulkRemoveOvhSubscribers,
   computeOvhHealthAudit,
   executeSyncJob,
+  exportOVHList,
   getMailingListStats,
   getOvhHealthAudit,
+  getOvhSubscribers,
+  normalizeOvhSubscriberFilter,
   purgeUnsubscribedFromOvh,
   removeSubscriber,
+  repatriateOvhSubscribers,
   syncWithOVH,
 } from "../emailing.js";
 
 vi.mock("../../models/contact.js", () => ({
   default: {
     find: vi.fn(),
+    findOneAndUpdate: vi.fn(),
     countDocuments: vi.fn(),
   },
 }));
@@ -28,7 +36,9 @@ vi.mock("../../models/unsubscribe.js", async (importOriginal) => {
     ...actual,
     default: Object.assign(actual.default, {
       find: vi.fn(),
+      findOne: vi.fn(),
       findOneAndUpdate: vi.fn(),
+      deleteOne: vi.fn(),
       countDocuments: vi.fn(),
     }),
   };
@@ -73,11 +83,13 @@ const createMockResponse = () => {
     status: vi.fn().mockReturnThis(),
     json: vi.fn().mockReturnThis(),
     send: vi.fn().mockReturnThis(),
+    setHeader: vi.fn().mockReturnThis(),
   };
   return res as unknown as Response & {
     status: ReturnType<typeof vi.fn>;
     json: ReturnType<typeof vi.fn>;
     send: ReturnType<typeof vi.fn>;
+    setHeader: ReturnType<typeof vi.fn>;
   };
 };
 
@@ -550,6 +562,311 @@ describe("emailing controller", () => {
         jobId: expect.any(String),
         totalToRemove: 1,
       });
+    });
+  });
+
+  describe("removeSubscriber with addToUnsubscribes=false", () => {
+    it("removes from OVH without writing to Unsubscribe when addToUnsubscribes is false", async () => {
+      vi.mocked(mailingListService.removeFromMailingList).mockResolvedValue({
+        notFound: false,
+      });
+
+      const req = {
+        params: { email: "Mistake@Example.com" },
+        query: { addToUnsubscribes: "false" },
+      } as unknown as Request;
+      const res = createMockResponse();
+
+      await removeSubscriber(req, res);
+
+      expect(mailingListService.removeFromMailingList).toHaveBeenCalledWith(
+        "amcoeur.org",
+        "amcoeur",
+        "mistake@example.com",
+      );
+      expect(Unsubscribe.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(200);
+    });
+  });
+
+  describe("OVH subscribers explorer helpers & endpoints", () => {
+    it("normalizes filter aliases including unsubscribed -> unsubscribed_on_ovh", () => {
+      expect(normalizeOvhSubscriberFilter("unsubscribed")).toBe("unsubscribed_on_ovh");
+      expect(normalizeOvhSubscriberFilter("unsubscribed_on_ovh")).toBe("unsubscribed_on_ovh");
+      expect(normalizeOvhSubscriberFilter("ovh_only")).toBe("ovh_only");
+      expect(normalizeOvhSubscriberFilter("synced")).toBe("synced");
+      expect(normalizeOvhSubscriberFilter("unknown")).toBe("all");
+    });
+
+    it("enriches, deduplicates, counts, and prioritizes unsubscribed_on_ovh then ovh_only then synced", () => {
+      const { items, counts } = buildEnrichedOvhSubscribers({
+        ovhSubscribers: [
+          "synced@example.com",
+          "ovh-only@example.com",
+          "UNSUB@Example.com",
+          "synced@example.com",
+        ],
+        contacts: [
+          {
+            _id: "c1",
+            email: "synced@example.com",
+            firstName: "Alice",
+            lastName: "Martin",
+          },
+          {
+            _id: "c2",
+            email: "unsub@example.com",
+            firstName: "Bob",
+            lastName: "Durand",
+          },
+        ],
+        unsubscribedEmails: ["unsub@example.com"],
+      });
+
+      expect(counts).toEqual({
+        all: 3,
+        synced: 1,
+        unsubscribed_on_ovh: 1,
+        ovh_only: 1,
+      });
+      expect(items.map((item) => [item.email, item.status])).toEqual([
+        ["unsub@example.com", "unsubscribed_on_ovh"],
+        ["ovh-only@example.com", "ovh_only"],
+        ["synced@example.com", "synced"],
+      ]);
+      expect(items[2]).toEqual({
+        email: "synced@example.com",
+        status: "synced",
+        contactId: "c1",
+        firstName: "Alice",
+        lastName: "Martin",
+      });
+    });
+
+    it("paginates, filters, and searches enriched subscribers by email or local name", async () => {
+      vi.mocked(
+        mailingListService.getMailingListSubscribersWithMeta,
+      ).mockResolvedValue({
+        subscribers: [
+          "alice@example.com",
+          "orphan@example.com",
+          "bad@example.com",
+        ],
+        fetchedAt: "2026-12-18T08:30:00.000Z",
+        fromCache: true,
+      });
+      vi.mocked(Contact.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([
+          {
+            _id: "c1",
+            email: "alice@example.com",
+            firstName: "Alice",
+            lastName: "Dupont",
+          },
+        ]),
+      } as never);
+      vi.mocked(Unsubscribe.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([{ email: "bad@example.com" }]),
+      } as never);
+
+      const req = {
+        query: {
+          page: "1",
+          limit: "10",
+          filter: "synced",
+          search: "dupont",
+        },
+      } as unknown as Request;
+      const res = createMockResponse();
+
+      await getOvhSubscribers(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({
+        data: [
+          {
+            email: "alice@example.com",
+            status: "synced",
+            contactId: "c1",
+            firstName: "Alice",
+            lastName: "Dupont",
+          },
+        ],
+        counts: {
+          all: 3,
+          synced: 1,
+          unsubscribed_on_ovh: 1,
+          ovh_only: 1,
+        },
+        fetchedAt: "2026-12-18T08:30:00.000Z",
+        pagination: {
+          total: 1,
+          page: 1,
+          limit: 10,
+          pages: 1,
+        },
+      });
+    });
+
+    it("blocks addOvhSubscriber with 409 EMAIL_UNSUBSCRIBED when email is blacklisted", async () => {
+      const unsubDate = new Date("2026-10-15T10:00:00.000Z");
+      vi.mocked(Unsubscribe.findOne).mockResolvedValue({
+        email: "blocked@example.com",
+        unsubscribedAt: unsubDate,
+      } as never);
+
+      const req = {
+        body: { email: "Blocked@Example.com" },
+      } as unknown as Request;
+      const res = createMockResponse();
+
+      await addOvhSubscriber(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(409);
+      expect(res.json).toHaveBeenCalledWith({
+        code: "EMAIL_UNSUBSCRIBED",
+        message: "Cet email figure dans la liste noire des désinscrits.",
+        unsubscribedAt: unsubDate.toISOString(),
+      });
+      expect(
+        mailingListService.addSubscriberToMailingList,
+      ).not.toHaveBeenCalled();
+    });
+
+    it("removes email from Unsubscribe and adds to OVH when allowUnsubscribedOverride is true", async () => {
+      vi.mocked(Unsubscribe.findOne).mockResolvedValue({
+        email: "blocked@example.com",
+        unsubscribedAt: new Date("2026-10-15T10:00:00.000Z"),
+      } as never);
+      vi.mocked(Unsubscribe.deleteOne).mockResolvedValue({
+        deletedCount: 1,
+      } as never);
+      vi.mocked(
+        mailingListService.addSubscriberToMailingList,
+      ).mockResolvedValue({ alreadyPresent: false });
+
+      const req = {
+        body: {
+          email: "Blocked@Example.com",
+          allowUnsubscribedOverride: true,
+        },
+      } as unknown as Request;
+      const res = createMockResponse();
+
+      await addOvhSubscriber(req, res);
+
+      expect(Unsubscribe.deleteOne).toHaveBeenCalledWith({
+        email: "blocked@example.com",
+      });
+      expect(mailingListService.addSubscriberToMailingList).toHaveBeenCalledWith(
+        "amcoeur.org",
+        "amcoeur",
+        "blocked@example.com",
+      );
+      expect(res.status).toHaveBeenCalledWith(201);
+    });
+
+    it("bulk-removes subscribers, tracks failures, invalidates cache once, and respects addToUnsubscribes", async () => {
+      vi.mocked(mailingListService.removeFromMailingList)
+        .mockResolvedValueOnce({ notFound: false })
+        .mockRejectedValueOnce(
+          new mailingListService.OvhApiError("OVH timeout", 504),
+        );
+
+      const req = {
+        body: {
+          emails: ["ok@example.com", "fail@example.com"],
+          addToUnsubscribes: false,
+        },
+      } as unknown as Request;
+      const res = createMockResponse();
+
+      await bulkRemoveOvhSubscribers(req, res);
+
+      expect(mailingListService.removeFromMailingList).toHaveBeenCalledWith(
+        "amcoeur.org",
+        "amcoeur",
+        "ok@example.com",
+        { invalidateCache: false },
+      );
+      expect(Unsubscribe.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(
+        mailingListService.invalidateMailingListCache,
+      ).toHaveBeenCalledTimes(1);
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({
+        message: "Suppression en lot terminée",
+        removedCount: 1,
+        blacklistedCount: 0,
+        failed: [{ email: "fail@example.com", reason: "OVH timeout" }],
+      });
+    });
+
+    it("repatriates ovh_only emails while skipping existing, blacklisted, and invalid entries", async () => {
+      vi.mocked(Unsubscribe.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([{ email: "unsub@example.com" }]),
+      } as never);
+      vi.mocked(Contact.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([{ email: "existing@example.com" }]),
+      } as never);
+      vi.mocked(Contact.findOneAndUpdate).mockResolvedValue({} as never);
+
+      const req = {
+        body: {
+          emails: [
+            "orphan@example.com",
+            "existing@example.com",
+            "unsub@example.com",
+            "not-an-email",
+          ],
+        },
+      } as unknown as Request;
+      const res = createMockResponse();
+
+      await repatriateOvhSubscribers(req, res);
+
+      expect(Contact.findOneAndUpdate).toHaveBeenCalledTimes(1);
+      expect(Contact.findOneAndUpdate).toHaveBeenCalledWith(
+        { email: "orphan@example.com" },
+        { $setOnInsert: { email: "orphan@example.com" } },
+        { upsert: true, new: true },
+      );
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({
+        message: "Rapatriement terminé",
+        importedCount: 1,
+        skippedExistingCount: 1,
+        skippedUnsubscribedCount: 1,
+        invalidCount: 1,
+      });
+    });
+
+    it("exports filtered OVH CSV when filter query param is supplied", async () => {
+      vi.mocked(
+        mailingListService.getMailingListSubscribersWithMeta,
+      ).mockResolvedValue({
+        subscribers: ["synced@example.com", "orphan@example.com"],
+        fetchedAt: "2026-12-18T08:30:00.000Z",
+        fromCache: true,
+      });
+      vi.mocked(Contact.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([{ email: "synced@example.com" }]),
+      } as never);
+      vi.mocked(Unsubscribe.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([]),
+      } as never);
+
+      const req = {
+        query: { filter: "ovh_only" },
+      } as unknown as Request;
+      const res = createMockResponse();
+
+      await exportOVHList(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      const sentCsv = vi.mocked(res.send).mock.calls[0]?.[0] as string;
+      expect(sentCsv).toContain("orphan@example.com");
+      expect(sentCsv).not.toContain("synced@example.com");
     });
   });
 });

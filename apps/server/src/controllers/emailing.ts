@@ -1,12 +1,26 @@
 import type {
+  AddOvhSubscriberConflictResponse,
+  AddOvhSubscriberResponse,
+  BulkRemoveOvhSubscribersResponse,
   EmailBlock,
   EmailCampaignDto,
   EmailImageBlock,
   MailingListStatsResponse,
   OvhHealthAudit,
+  OvhSubscriberFilter,
+  OvhSubscriberItem,
+  OvhSubscribersCounts,
+  OvhSubscriberStatus,
+  PaginatedOvhSubscribersResponse,
   PurgeUnsubscribedResponse,
+  RepatriateOvhSubscribersResponse,
 } from "@amcoeur/types";
-import { EmailBlockType } from "@amcoeur/types";
+import {
+  addOvhSubscriberSchema,
+  bulkRemoveOvhSubscribersSchema,
+  EmailBlockType,
+  repatriateOvhSubscribersSchema,
+} from "@amcoeur/types";
 import type { Request, Response } from "express";
 import fs from "fs";
 import Papa from "papaparse";
@@ -259,8 +273,147 @@ export const refreshMailingList = async (_req: Request, res: Response) => {
   }
 };
 
+const STATUS_SORT_ORDER: Record<OvhSubscriberStatus, number> = {
+  unsubscribed_on_ovh: 0,
+  ovh_only: 1,
+  synced: 2,
+};
+
 /**
- * Remove a single subscriber from the mailing list
+ * Normalizes query filter aliases (e.g. `unsubscribed` -> `unsubscribed_on_ovh`).
+ */
+export const normalizeOvhSubscriberFilter = (
+  rawFilter: unknown,
+): OvhSubscriberFilter => {
+  if (typeof rawFilter !== "string") {
+    return "all";
+  }
+  const value = rawFilter.trim().toLowerCase();
+  if (value === "unsubscribed" || value === "unsubscribed_on_ovh") {
+    return "unsubscribed_on_ovh";
+  }
+  if (value === "ovh_only" || value === "synced") {
+    return value;
+  }
+  return "all";
+};
+
+/**
+ * Builds deduplicated OVH subscribers enriched with local contact identity and cross-status.
+ * Anomalies (`unsubscribed_on_ovh`, then `ovh_only`) are sorted before `synced`.
+ */
+export const buildEnrichedOvhSubscribers = (params: {
+  ovhSubscribers: string[];
+  contacts: Array<{
+    _id?: { toString(): string } | string;
+    email: string;
+    firstName?: string;
+    lastName?: string;
+  }>;
+  unsubscribedEmails: string[];
+}): { items: OvhSubscriberItem[]; counts: OvhSubscribersCounts } => {
+  const unsubscribedSet = new Set(params.unsubscribedEmails.map(normalizeEmail));
+  const contactByEmail = new Map<
+    string,
+    { contactId?: string; firstName?: string; lastName?: string }
+  >();
+
+  for (const contact of params.contacts) {
+    const normalized = normalizeEmail(contact.email);
+    if (!contactByEmail.has(normalized)) {
+      contactByEmail.set(normalized, {
+        contactId: contact._id ? String(contact._id) : undefined,
+        firstName: contact.firstName,
+        lastName: contact.lastName,
+      });
+    }
+  }
+
+  const seenOvh = new Set<string>();
+  const items: OvhSubscriberItem[] = [];
+  const counts: OvhSubscribersCounts = {
+    all: 0,
+    synced: 0,
+    unsubscribed_on_ovh: 0,
+    ovh_only: 0,
+  };
+
+  for (const rawEmail of params.ovhSubscribers) {
+    const normalized = normalizeEmail(rawEmail);
+    if (!normalized || seenOvh.has(normalized)) {
+      continue;
+    }
+    seenOvh.add(normalized);
+
+    const linkedContact = contactByEmail.get(normalized);
+    let status: OvhSubscriberStatus;
+    if (unsubscribedSet.has(normalized)) {
+      status = "unsubscribed_on_ovh";
+    } else if (linkedContact) {
+      status = "synced";
+    } else {
+      status = "ovh_only";
+    }
+
+    counts.all++;
+    counts[status]++;
+
+    items.push({
+      email: normalized,
+      status,
+      ...(linkedContact?.contactId ? { contactId: linkedContact.contactId } : {}),
+      ...(linkedContact?.firstName ? { firstName: linkedContact.firstName } : {}),
+      ...(linkedContact?.lastName ? { lastName: linkedContact.lastName } : {}),
+    });
+  }
+
+  items.sort((a, b) => {
+    const rankDiff = STATUS_SORT_ORDER[a.status] - STATUS_SORT_ORDER[b.status];
+    if (rankDiff !== 0) {
+      return rankDiff;
+    }
+    return a.email.localeCompare(b.email);
+  });
+
+  return { items, counts };
+};
+
+const filterEnrichedSubscribers = (
+  items: OvhSubscriberItem[],
+  filter: OvhSubscriberFilter,
+  search: string,
+): OvhSubscriberItem[] => {
+  const normalizedSearch = search.trim().toLowerCase();
+  return items.filter((item) => {
+    if (filter !== "all" && item.status !== filter) {
+      return false;
+    }
+    if (!normalizedSearch) {
+      return true;
+    }
+    return (
+      item.email.includes(normalizedSearch) ||
+      (item.firstName?.toLowerCase().includes(normalizedSearch) ?? false) ||
+      (item.lastName?.toLowerCase().includes(normalizedSearch) ?? false)
+    );
+  });
+};
+
+const parseAddToUnsubscribesFlag = (req: Request): boolean => {
+  const queryVal = req.query?.addToUnsubscribes;
+  if (typeof queryVal === "string") {
+    return queryVal.toLowerCase() !== "false";
+  }
+  const body = req.body as { addToUnsubscribes?: unknown } | undefined;
+  if (typeof body?.addToUnsubscribes === "boolean") {
+    return body.addToUnsubscribes;
+  }
+  return true;
+};
+
+/**
+ * Remove a single subscriber from the OVH mailing list.
+ * Supports `addToUnsubscribes` (default true) to distinguish OVH-only removal vs blacklisting.
  */
 export const removeSubscriber = async (req: Request, res: Response) => {
   try {
@@ -272,26 +425,266 @@ export const removeSubscriber = async (req: Request, res: Response) => {
       return res.status(400).send("Email manquant");
     }
 
+    const addToUnsubscribes = parseAddToUnsubscribesFlag(req);
     const domain = "amcoeur.org";
     const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
 
     await removeFromMailingList(domain, mailingList, email);
 
-    await Unsubscribe.findOneAndUpdate(
-      { email },
-      { 
-        $set: { 
-          unsubscribedAt: new Date(),
-          sentToAdmin: false
-        } 
-      },
-      { upsert: true }
-    );
+    if (addToUnsubscribes) {
+      await Unsubscribe.findOneAndUpdate(
+        { email },
+        {
+          $set: {
+            unsubscribedAt: new Date(),
+            sentToAdmin: false,
+          },
+        },
+        { upsert: true },
+      );
+      return res.status(200).send("Abonné supprimé et enregistré comme désinscrit");
+    }
 
-    return res.status(200).send("Abonné supprimé et enregistré comme désinscrit");
+    return res.status(200).send("Abonné retiré de la liste OVH");
   } catch (err) {
     logger.error("Error in removeSubscriber:", err);
     return res.status(500).send("Erreur lors de la suppression de l'abonné");
+  }
+};
+
+/**
+ * Paginated, searchable, filterable OVH subscribers listing enriched with cross-status and contact identity.
+ */
+export const getOvhSubscribers = async (req: Request, res: Response) => {
+  try {
+    const domain = "amcoeur.org";
+    const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
+
+    const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10) || 1);
+    const rawLimit = parseInt(String(req.query.limit ?? "25"), 10) || 25;
+    const limit = Math.min(100, Math.max(1, rawLimit));
+    const search = typeof req.query.search === "string" ? req.query.search : "";
+    const filter = normalizeOvhSubscriberFilter(req.query.filter);
+
+    const [ovhResult, contacts, unsubscribes] = await Promise.all([
+      getMailingListSubscribersWithMeta(domain, mailingList),
+      Contact.find().select("email firstName lastName"),
+      Unsubscribe.find().select("email"),
+    ]);
+
+    const { items, counts } = buildEnrichedOvhSubscribers({
+      ovhSubscribers: ovhResult.subscribers,
+      contacts,
+      unsubscribedEmails: unsubscribes.map((u) => u.email),
+    });
+
+    const filtered = filterEnrichedSubscribers(items, filter, search);
+    const total = filtered.length;
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, pages);
+    const start = (safePage - 1) * limit;
+    const pageItems = filtered.slice(start, start + limit);
+
+    const responseBody: PaginatedOvhSubscribersResponse = {
+      data: pageItems,
+      counts,
+      fetchedAt: ovhResult.fetchedAt,
+      pagination: {
+        total,
+        page: safePage,
+        limit,
+        pages,
+      },
+    };
+
+    return res.status(200).json(responseBody);
+  } catch (err) {
+    logger.error("Error in getOvhSubscribers:", err);
+    return res.status(500).send("Erreur lors de la récupération des abonnés OVH");
+  }
+};
+
+/**
+ * Manually adds an email to the OVH mailing list with a strict Unsubscribes RGPD guard.
+ */
+export const addOvhSubscriber = async (req: Request, res: Response) => {
+  try {
+    const parsed = addOvhSubscriberSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res
+        .status(400)
+        .json({ message: parsed.error.issues[0]?.message || "Email invalide" });
+    }
+
+    const email = normalizeEmail(parsed.data.email);
+    const allowUnsubscribedOverride = parsed.data.allowUnsubscribedOverride;
+    const domain = "amcoeur.org";
+    const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
+
+    const existingUnsubscribe = await Unsubscribe.findOne({ email });
+    if (existingUnsubscribe && !allowUnsubscribedOverride) {
+      const conflictBody: AddOvhSubscriberConflictResponse = {
+        code: "EMAIL_UNSUBSCRIBED",
+        message: "Cet email figure dans la liste noire des désinscrits.",
+        unsubscribedAt: existingUnsubscribe.unsubscribedAt.toISOString(),
+      };
+      return res.status(409).json(conflictBody);
+    }
+
+    // Remove from blacklist first when admin explicitly confirmed re-subscription
+    if (existingUnsubscribe && allowUnsubscribedOverride) {
+      await Unsubscribe.deleteOne({ email });
+    }
+
+    const result = await addSubscriberToMailingList(domain, mailingList, email);
+
+    const responseBody: AddOvhSubscriberResponse = {
+      message: result.alreadyPresent
+        ? "Cet abonné est déjà présent sur la liste OVH"
+        : "Abonné ajouté à la liste OVH",
+      email,
+      alreadyPresent: result.alreadyPresent,
+    };
+
+    return res.status(result.alreadyPresent ? 200 : 201).json(responseBody);
+  } catch (err) {
+    logger.error("Error in addOvhSubscriber:", err);
+    return res.status(500).send("Erreur lors de l'ajout de l'abonné sur OVH");
+  }
+};
+
+/**
+ * Bulk-removes selected subscribers from OVH, optionally adding them to Unsubscribes.
+ */
+export const bulkRemoveOvhSubscribers = async (req: Request, res: Response) => {
+  try {
+    const parsed = bulkRemoveOvhSubscribersSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res
+        .status(400)
+        .json({ message: parsed.error.issues[0]?.message || "Requête invalide" });
+    }
+
+    const domain = "amcoeur.org";
+    const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
+    const addToUnsubscribes = parsed.data.addToUnsubscribes;
+    const uniqueEmails = Array.from(
+      new Set(parsed.data.emails.map(normalizeEmail).filter(Boolean)),
+    );
+
+    let removedCount = 0;
+    let blacklistedCount = 0;
+    const failed: { email: string; reason: string }[] = [];
+
+    for (const email of uniqueEmails) {
+      try {
+        const result = await removeFromMailingList(domain, mailingList, email, {
+          invalidateCache: false,
+        });
+        if (!result.notFound) {
+          removedCount++;
+        }
+
+        if (addToUnsubscribes) {
+          await Unsubscribe.findOneAndUpdate(
+            { email },
+            {
+              $set: {
+                unsubscribedAt: new Date(),
+                sentToAdmin: false,
+              },
+            },
+            { upsert: true },
+          );
+          blacklistedCount++;
+        }
+      } catch (error) {
+        logger.error(`Bulk remove error for ${email}:`, error);
+        failed.push({ email, reason: extractErrorMessage(error) });
+      }
+    }
+
+    if (removedCount > 0) {
+      await invalidateMailingListCache(domain, mailingList);
+    }
+
+    const responseBody: BulkRemoveOvhSubscribersResponse = {
+      message: "Suppression en lot terminée",
+      removedCount,
+      blacklistedCount,
+      failed,
+    };
+
+    return res.status(200).json(responseBody);
+  } catch (err) {
+    logger.error("Error in bulkRemoveOvhSubscribers:", err);
+    return res.status(500).send("Erreur lors de la suppression en lot sur OVH");
+  }
+};
+
+/**
+ * Repatriates selected OVH-only emails into local Contacts while skipping blacklisted or existing contacts.
+ */
+export const repatriateOvhSubscribers = async (req: Request, res: Response) => {
+  try {
+    const parsed = repatriateOvhSubscribersSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res
+        .status(400)
+        .json({ message: parsed.error.issues[0]?.message || "Requête invalide" });
+    }
+
+    const uniqueEmails = Array.from(
+      new Set(parsed.data.emails.map(normalizeEmail).filter(Boolean)),
+    );
+
+    const [unsubscribes, existingContacts] = await Promise.all([
+      Unsubscribe.find({ email: { $in: uniqueEmails } }).select("email"),
+      Contact.find({ email: { $in: uniqueEmails } }).select("email"),
+    ]);
+
+    const unsubscribedSet = new Set(unsubscribes.map((u) => normalizeEmail(u.email)));
+    const existingSet = new Set(existingContacts.map((c) => normalizeEmail(c.email)));
+
+    let importedCount = 0;
+    let skippedExistingCount = 0;
+    let skippedUnsubscribedCount = 0;
+    let invalidCount = 0;
+
+    for (const email of uniqueEmails) {
+      if (!isValidEmail(email)) {
+        invalidCount++;
+        continue;
+      }
+      if (unsubscribedSet.has(email)) {
+        skippedUnsubscribedCount++;
+        continue;
+      }
+      if (existingSet.has(email)) {
+        skippedExistingCount++;
+        continue;
+      }
+
+      await Contact.findOneAndUpdate(
+        { email },
+        { $setOnInsert: { email } },
+        { upsert: true, new: true },
+      );
+      importedCount++;
+    }
+
+    const responseBody: RepatriateOvhSubscribersResponse = {
+      message: "Rapatriement terminé",
+      importedCount,
+      skippedExistingCount,
+      skippedUnsubscribedCount,
+      invalidCount,
+    };
+
+    return res.status(200).json(responseBody);
+  } catch (err) {
+    logger.error("Error in repatriateOvhSubscribers:", err);
+    return res.status(500).send("Erreur lors du rapatriement vers les contacts locaux");
   }
 };
 
@@ -319,17 +712,40 @@ export const exportUnsubscribes = async (_req: Request, res: Response) => {
 };
 
 /**
- * Export current OVH subscribers as CSV
+ * Export current OVH subscribers as CSV (supports optional `filter` and `search` query params)
  */
-export const exportOVHList = async (_req: Request, res: Response) => {
+export const exportOVHList = async (req: Request, res: Response) => {
   try {
     const domain = "amcoeur.org";
     const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
+    const filter = normalizeOvhSubscriberFilter(req.query?.filter);
+    const search = typeof req.query?.search === "string" ? req.query.search : "";
 
-    const subscribers = await getMailingListSubscribers(domain, mailingList);
-    
-    const csvData = subscribers.map(email => ({ email }));
-    const csv = Papa.unparse(csvData, { delimiter: ";" });
+    let csv: string;
+    if (filter !== "all" || search.trim().length > 0) {
+      const [ovhResult, contacts, unsubscribes] = await Promise.all([
+        getMailingListSubscribersWithMeta(domain, mailingList),
+        Contact.find().select("email firstName lastName"),
+        Unsubscribe.find().select("email"),
+      ]);
+      const { items } = buildEnrichedOvhSubscribers({
+        ovhSubscribers: ovhResult.subscribers,
+        contacts,
+        unsubscribedEmails: unsubscribes.map((u) => u.email),
+      });
+      const filtered = filterEnrichedSubscribers(items, filter, search);
+      const csvData = filtered.map((item) => ({
+        email: item.email,
+        statut: item.status,
+        prenom: item.firstName || "",
+        nom: item.lastName || "",
+      }));
+      csv = Papa.unparse(csvData, { delimiter: ";" });
+    } else {
+      const subscribers = await getMailingListSubscribers(domain, mailingList);
+      const csvData = subscribers.map((email) => ({ email }));
+      csv = Papa.unparse(csvData, { delimiter: ";" });
+    }
 
     res.setHeader("Content-Type", "text/csv");
     res.setHeader("Content-Disposition", `attachment; filename=liste_ovh_${mailingList}.csv`);

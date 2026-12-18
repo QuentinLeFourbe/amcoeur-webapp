@@ -2,10 +2,18 @@ import { Contact, EmailCampaignDto } from "@amcoeur/types";
 import axios from "axios";
 
 import {
+  AddOvhSubscriberRequest,
+  AddOvhSubscriberResponse,
+  BulkRemoveOvhSubscribersRequest,
+  BulkRemoveOvhSubscribersResponse,
   ContactImportResponse,
   MailingListStatsResponse,
+  OvhSubscriberFilter,
   PaginatedContactsResponse,
+  PaginatedOvhSubscribersResponse,
   PurgeUnsubscribedResponse,
+  RepatriateOvhSubscribersRequest,
+  RepatriateOvhSubscribersResponse,
   SyncJobStatus,
   SyncResponse,
 } from "../types";
@@ -112,10 +120,69 @@ export const getSyncStatus = async (jobId: string): Promise<SyncJobStatus> => {
   return response.data;
 };
 
-export const removeSubscriber = async (email: string): Promise<string> => {
+export const getOvhSubscribers = async (
+  page = 1,
+  limit = 25,
+  search = "",
+  filter: OvhSubscriberFilter = "all",
+): Promise<PaginatedOvhSubscribersResponse> => {
+  const response = await axios.get<PaginatedOvhSubscribersResponse>(
+    `/api/emailing/subscribers`,
+    {
+      params: { page, limit, search, filter },
+      withCredentials: true,
+    },
+  );
+  return response.data;
+};
+
+export const addOvhSubscriber = async (
+  payload: AddOvhSubscriberRequest,
+): Promise<AddOvhSubscriberResponse> => {
+  const response = await axios.post<AddOvhSubscriberResponse>(
+    `/api/emailing/subscribers`,
+    payload,
+    {
+      withCredentials: true,
+    },
+  );
+  return response.data;
+};
+
+export const bulkRemoveOvhSubscribers = async (
+  payload: BulkRemoveOvhSubscribersRequest,
+): Promise<BulkRemoveOvhSubscribersResponse> => {
+  const response = await axios.post<BulkRemoveOvhSubscribersResponse>(
+    `/api/emailing/subscribers/bulk-remove`,
+    payload,
+    {
+      withCredentials: true,
+    },
+  );
+  return response.data;
+};
+
+export const repatriateOvhSubscribers = async (
+  payload: RepatriateOvhSubscribersRequest,
+): Promise<RepatriateOvhSubscribersResponse> => {
+  const response = await axios.post<RepatriateOvhSubscribersResponse>(
+    `/api/emailing/subscribers/repatriate`,
+    payload,
+    {
+      withCredentials: true,
+    },
+  );
+  return response.data;
+};
+
+export const removeSubscriber = async (
+  email: string,
+  addToUnsubscribes = true,
+): Promise<string> => {
   const response = await axios.delete<string>(
     `/api/emailing/subscriber/${encodeURIComponent(email)}`,
     {
+      params: { addToUnsubscribes },
       withCredentials: true,
     },
   );
@@ -149,12 +216,23 @@ export const exportContacts = async (): Promise<void> => {
   downloadFile(response.data, "contacts_locaux.csv");
 };
 
-export const exportOVHList = async (): Promise<void> => {
+export const exportOVHList = async (options?: {
+  filter?: OvhSubscriberFilter;
+  search?: string;
+}): Promise<void> => {
   const response = await axios.get<Blob>(`/api/emailing/export-ovh`, {
+    params: {
+      ...(options?.filter && options.filter !== "all"
+        ? { filter: options.filter }
+        : {}),
+      ...(options?.search?.trim() ? { search: options.search.trim() } : {}),
+    },
     responseType: "blob",
     withCredentials: true,
   });
-  downloadFile(response.data, "liste_ovh.csv");
+  const suffix =
+    options?.filter && options.filter !== "all" ? `_${options.filter}` : "";
+  downloadFile(response.data, `liste_ovh${suffix}.csv`);
 };
 
 /**
