@@ -28,6 +28,7 @@ import {
   addUnsubscribeSchema,
   bulkRemoveOvhSubscribersSchema,
   EmailBlockType,
+  emailCampaignSchema,
   repatriateOvhSubscribersSchema,
   syncOptionsSchema,
 } from "@amcoeur/types";
@@ -57,7 +58,7 @@ import {
   invalidateMailingListCache,
   removeFromMailingList,
 } from "../services/mailingListService.js";
-import { sendEmail } from "../services/mailService.js";
+import { type MailAttachment, sendEmail } from "../services/mailService.js";
 import { logger } from "../utils/logger.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -179,33 +180,109 @@ const buildMailingListStatsPayload = async (
 };
 
 
+const UNSUBSCRIBE_BASE_URL = "https://amcoeur.org/unsubscribe";
+
+/**
+ * Builds the campaign footer unsubscription URL.
+ * Production broadcasts link cleanly to `/unsubscribe` without a hardcoded email;
+ * targeted test sends pre-fill the recipient address via `?email=`.
+ */
+export const buildCampaignUnsubscriptionUrl = (
+  targetEmail?: string,
+): string => {
+  const normalizedTarget = targetEmail?.trim();
+  if (normalizedTarget) {
+    return `${UNSUBSCRIBE_BASE_URL}?email=${encodeURIComponent(normalizedTarget)}`;
+  }
+  return UNSUBSCRIBE_BASE_URL;
+};
+
+/**
+ * Removes any remaining temporary files uploaded by Multer so failed or
+ * rejected campaign requests never leak files on disk.
+ */
+const cleanupUploadedFiles = (files: Express.Multer.File[]): void => {
+  for (const file of files) {
+    if (file?.path && fs.existsSync(file.path)) {
+      try {
+        fs.unlinkSync(file.path);
+      } catch (unlinkErr) {
+        logger.error(
+          `Failed to clean up temporary uploaded file ${file.path}:`,
+          unlinkErr,
+        );
+      }
+    }
+  }
+};
+
 /**
  * Handles the submission of an email campaign.
  * This controller performs several steps:
- * 1. Parses the campaign JSON data and uploaded files.
- * 2. Processes and resizes images to generate absolute public URLs.
+ * 1. Parses and validates the campaign JSON payload with Zod.
+ * 2. Processes and resizes uploaded images to generate absolute public URLs.
  * 3. Uses the shared email-builder library to generate both HTML and Plain Text versions.
- * 4. Embeds the association's logo as a CID attachment for reliable display.
- * 5. Sends the final multi-part email via Nodemailer.
- * 
+ * 4. Sends the final multi-part email via the mail provider with List-Unsubscribe and Reply-To headers.
+ * 5. Always cleans up temporary Multer files in `finally`.
+ *
  * @param req - Express request with campaign body and image files
  * @param res - Express response
  */
 export const sendCampaign = async (req: Request, res: Response) => {
+  const files = Array.isArray(req.files)
+    ? (req.files as Express.Multer.File[])
+    : [];
+
   try {
-    const campaignData = JSON.parse(req.body.campaign) as EmailCampaignDto;
-    const files = req.files as Express.Multer.File[];
-    
-    const attachments: { filename: string; path: string; cid: string }[] = [];
-    
-    // 1. Add Amcoeur logo as CID attachment
-    const logoPath = path.join(process.cwd(), "apps/server/assets/amcoeur_logo.jpg");
-    if (fs.existsSync(logoPath)) {
-      attachments.push({
-        filename: "amcoeur_logo.jpg",
-        path: logoPath,
-        cid: "logo_amcoeur"
+    if (typeof req.body?.campaign !== "string" || !req.body.campaign.trim()) {
+      return res.status(400).json({ message: "Données de campagne manquantes" });
+    }
+
+    let rawCampaign: unknown;
+    try {
+      rawCampaign = JSON.parse(req.body.campaign);
+    } catch {
+      return res
+        .status(400)
+        .json({ message: "Format JSON de campagne invalide" });
+    }
+
+    const parsed = emailCampaignSchema.safeParse(rawCampaign);
+    if (!parsed.success) {
+      return res.status(400).json({
+        message:
+          parsed.error.issues[0]?.message || "Données de campagne invalides",
+        issues: parsed.error.issues,
       });
+    }
+
+    const campaignData: EmailCampaignDto = parsed.data;
+    const explicitTargetEmail = campaignData.targetEmail?.trim() || undefined;
+
+    // 1. Resolve recipient before processing images so missing config fails fast
+    const target = explicitTargetEmail || process.env.NEWSLETTER_TARGET_EMAIL;
+    if (!target) {
+      return res
+        .status(400)
+        .send("Destinataire manquant (NEWSLETTER_TARGET_EMAIL non défini)");
+    }
+
+    const baseUrl = process.env.API_URL || "https://api.amcoeur.org";
+    const attachments: MailAttachment[] = [];
+
+    // Only embed the logo as a CID attachment when EmailLayout does not use an HTTP logo URL
+    if (!baseUrl.startsWith("http")) {
+      const logoPath = path.join(
+        process.cwd(),
+        "apps/server/assets/amcoeur_logo.jpg",
+      );
+      if (fs.existsSync(logoPath)) {
+        attachments.push({
+          filename: "amcoeur_logo.jpg",
+          path: logoPath,
+          cid: "logo_amcoeur",
+        });
+      }
     }
 
     // 2. Process images sequentially to generate absolute URLs
@@ -216,12 +293,12 @@ export const sendCampaign = async (req: Request, res: Response) => {
       if (block.type === EmailBlockType.IMAGE) {
         const imagesCount = block.images.length;
         const targetWidth = Math.floor(600 / imagesCount);
-        const processedImages: EmailImageBlock['images'] = [];
+        const processedImages: EmailImageBlock["images"] = [];
 
         for (const img of block.images) {
           // If a new file was uploaded for this image slot
-          if (files && files[fileIndex]) {
-            const currentFile = files[fileIndex] as Express.Multer.File;
+          const currentFile = files[fileIndex];
+          if (currentFile) {
             const processed = await processEmailImage(currentFile, targetWidth);
             processedImages.push({ ...img, url: processed.url });
             fileIndex++;
@@ -236,37 +313,48 @@ export const sendCampaign = async (req: Request, res: Response) => {
       }
     }
 
-    // 2. Define the recipient
-    const target = campaignData.targetEmail || process.env.NEWSLETTER_TARGET_EMAIL;
-    if (!target) {
-      return res.status(400).send("Destinataire manquant (NEWSLETTER_TARGET_EMAIL non défini)");
-    }
-
-    // 3. Generate the HTML and Text versions using the library
-    const baseUrl = process.env.API_URL || "https://api.amcoeur.org";
-    const unsubscribeEmail = campaignData.targetEmail || "contact@amcoeur.org";
-    const unsubscriptionUrl = `https://amcoeur.org/unsubscribe?email=${encodeURIComponent(unsubscribeEmail)}`;
-    const contactEmail = process.env.CONTACT_EMAIL || "contactinfo@amcoeur.org";
+    // 3. Generate the HTML and Text versions using the shared email-builder library
+    const unsubscriptionUrl = buildCampaignUnsubscriptionUrl(explicitTargetEmail);
+    const contactEmail = process.env.CONTACT_EMAIL || "contact@amcoeur.org";
 
     const [html, text] = await Promise.all([
-      generateEmailHtml(processedBlocks, campaignData.subject, baseUrl, unsubscriptionUrl, contactEmail),
-      generateEmailText(processedBlocks, campaignData.subject, unsubscriptionUrl, contactEmail)
+      generateEmailHtml(
+        processedBlocks,
+        campaignData.subject,
+        baseUrl,
+        unsubscriptionUrl,
+        contactEmail,
+      ),
+      generateEmailText(
+        processedBlocks,
+        campaignData.subject,
+        unsubscriptionUrl,
+        contactEmail,
+      ),
     ]);
 
-    // 4. Send the email via Nodemailer
+    // 4. Send the campaign via the dedicated newsletter SMTP account
     await sendEmail({
+      senderAccount: "newsletter",
       to: target,
+      replyTo: contactEmail,
       subject: campaignData.subject,
-      html: html,
-      text: text,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      attachments: attachments as any,
+      html,
+      text,
+      headers: {
+        "List-Unsubscribe": `<${UNSUBSCRIBE_BASE_URL}>`,
+      },
+      ...(attachments.length > 0 ? { attachments } : {}),
     });
 
-    return res.status(200).json({ message: "Campagne envoyée avec succès", target });
+    return res
+      .status(200)
+      .json({ message: "Campagne envoyée avec succès", target });
   } catch (err) {
     logger.error("Error in sendCampaign:", err);
     return res.status(500).send("Erreur lors de l'envoi de la campagne");
+  } finally {
+    cleanupUploadedFiles(files);
   }
 };
 

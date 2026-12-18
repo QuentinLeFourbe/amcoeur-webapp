@@ -8,6 +8,7 @@ export const personalDataSchema = z.object({
 export const contactDataSchema = z.object({
   email: z
     .string()
+    .trim()
     .min(1, "Veuillez renseigner votre adresse email")
     .email("Adresse email invalid"),
   phone: z
@@ -60,10 +61,19 @@ export const unsubscribeSchema = z
   .object({
     email: z
       .string()
+      .trim()
       .min(1, "Veuillez renseigner votre adresse email")
       .email("Adresse email invalide"),
   })
   .merge(captchaTokenSchema);
+
+export const contactEmailPayloadSchema = contactFormSchema.omit({
+  token: true,
+});
+
+export const unsubscribeEmailPayloadSchema = unsubscribeSchema.omit({
+  token: true,
+});
 
 export type PersonalData = z.infer<typeof personalDataSchema>;
 
@@ -75,6 +85,12 @@ export type CaptchaToken = z.infer<typeof captchaTokenSchema>;
 
 export type ContactFormData = z.infer<typeof contactFormSchema>;
 
+export type ContactEmailPayload = z.infer<typeof contactEmailPayloadSchema>;
+
 export type AdoptionContact = z.infer<typeof adoptionContactSchema>;
 
 export type UnsubscribeFormData = z.infer<typeof unsubscribeSchema>;
+
+export type UnsubscribeEmailPayload = z.infer<
+  typeof unsubscribeEmailPayloadSchema
+>;

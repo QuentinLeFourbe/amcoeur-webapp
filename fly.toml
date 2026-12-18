@@ -15,7 +15,7 @@ primary_region = "cdg"
   OVH_MAILING_LIST = "amcoeur"
 
   CONTACT_EMAIL = "contact@amcoeur.org"
-  NEWSLETTER_EMAIL="newsletter@amcoeur.org"
+  NEWSLETTER_EMAIL = "newsletter@amcoeur.org"
   NEWSLETTER_TARGET_EMAIL = "amcoeur@amcoeur.org"
   NOREPLY_EMAIL = "noreply@amcoeur.org"
 
