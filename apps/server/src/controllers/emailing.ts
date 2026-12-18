@@ -333,8 +333,9 @@ export const sendCampaign = async (req: Request, res: Response) => {
       ),
     ]);
 
-    // 4. Send the email via the mail provider
+    // 4. Send the campaign via the dedicated newsletter SMTP account
     await sendEmail({
+      senderAccount: "newsletter",
       to: target,
       replyTo: contactEmail,
       subject: campaignData.subject,

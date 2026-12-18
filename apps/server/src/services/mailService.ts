@@ -2,6 +2,8 @@ import nodemailer, { type SendMailOptions, type Transporter } from "nodemailer";
 
 import { logger } from "../utils/logger.js";
 
+export type MailSenderAccount = "noreply" | "newsletter";
+
 export interface MailAttachment {
   filename?: string;
   path?: string;
@@ -19,6 +21,8 @@ export interface MailMessage {
   html?: string;
   headers?: Record<string, string | string[]>;
   attachments?: MailAttachment[];
+  /** Selects which authenticated OVH SMTP account sends the email (defaults to "noreply"). */
+  senderAccount?: MailSenderAccount;
 }
 
 export interface MailProvider {
@@ -137,7 +141,11 @@ export class OvhSmtpProvider implements MailProvider {
   private readonly sleep: (ms: number) => Promise<void>;
 
   constructor(options: OvhSmtpProviderOptions = {}) {
-    this.senderEmail = options.user ?? process.env.NOREPLY_EMAIL;
+    this.senderEmail =
+      "user" in options ? options.user : process.env.NOREPLY_EMAIL;
+    const smtpPass =
+      "pass" in options ? options.pass : process.env.NOREPLY_EMAIL_PASSWORD;
+
     this.senderName = options.senderName ?? DEFAULT_SENDER_NAME;
     this.maxRetries = Math.max(0, options.maxRetries ?? DEFAULT_MAX_RETRIES);
     this.baseRetryDelayMs = Math.max(
@@ -154,7 +162,7 @@ export class OvhSmtpProvider implements MailProvider {
         secure: options.secure ?? true,
         auth: {
           user: this.senderEmail,
-          pass: options.pass ?? process.env.NOREPLY_EMAIL_PASSWORD,
+          pass: smtpPass,
         },
         connectionTimeout:
           options.connectionTimeout ?? DEFAULT_CONNECTION_TIMEOUT_MS,
@@ -171,14 +179,19 @@ export class OvhSmtpProvider implements MailProvider {
   async send(message: MailMessage): Promise<void> {
     const resolvedFrom =
       message.from ??
-      formatSenderAddress(
-        this.senderEmail ?? process.env.NOREPLY_EMAIL,
-        this.senderName,
-      );
+      formatSenderAddress(this.senderEmail, this.senderName);
 
     const mailOptions: SendMailOptions = {
-      ...message,
-      from: resolvedFrom,
+      ...(message.to !== undefined ? { to: message.to } : {}),
+      ...(resolvedFrom !== undefined ? { from: resolvedFrom } : {}),
+      ...(message.replyTo !== undefined ? { replyTo: message.replyTo } : {}),
+      ...(message.subject !== undefined ? { subject: message.subject } : {}),
+      ...(message.text !== undefined ? { text: message.text } : {}),
+      ...(message.html !== undefined ? { html: message.html } : {}),
+      ...(message.headers !== undefined ? { headers: message.headers } : {}),
+      ...(message.attachments !== undefined
+        ? { attachments: message.attachments }
+        : {}),
     };
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
@@ -207,7 +220,44 @@ export class OvhSmtpProvider implements MailProvider {
   }
 }
 
-export const defaultMailProvider = new OvhSmtpProvider();
+/**
+ * Routes outgoing emails to the matching authenticated OVH SMTP account
+ * ("noreply" for transactional/contact emails, "newsletter" for campaigns).
+ */
+export class RoutedMailProvider implements MailProvider {
+  private readonly providers: Record<MailSenderAccount, MailProvider>;
+
+  constructor(providers: Record<MailSenderAccount, MailProvider>) {
+    this.providers = providers;
+  }
+
+  async send(message: MailMessage): Promise<void> {
+    const account: MailSenderAccount = message.senderAccount ?? "noreply";
+    await this.providers[account].send(message);
+  }
+
+  async verify(): Promise<void> {
+    await this.providers.noreply.verify();
+    if (process.env.NEWSLETTER_EMAIL && process.env.NEWSLETTER_EMAIL_PASSWORD) {
+      await this.providers.newsletter.verify();
+    }
+  }
+}
+
+export const noreplyMailProvider = new OvhSmtpProvider({
+  user: process.env.NOREPLY_EMAIL,
+  pass: process.env.NOREPLY_EMAIL_PASSWORD,
+});
+
+export const newsletterMailProvider = new OvhSmtpProvider({
+  user: process.env.NEWSLETTER_EMAIL,
+  pass: process.env.NEWSLETTER_EMAIL_PASSWORD,
+});
+
+export const defaultMailProvider = new RoutedMailProvider({
+  noreply: noreplyMailProvider,
+  newsletter: newsletterMailProvider,
+});
 
 if (!process.env.VITEST && process.env.NODE_ENV !== "test") {
   defaultMailProvider
@@ -221,7 +271,7 @@ if (!process.env.VITEST && process.env.NODE_ENV !== "test") {
 }
 
 /**
- * Sends an email via the active mail provider.
+ * Sends an email via the active routed mail provider.
  */
 export const sendEmail = async (mailOptions: MailMessage): Promise<void> => {
   await defaultMailProvider.send(mailOptions);

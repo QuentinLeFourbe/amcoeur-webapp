@@ -1297,6 +1297,7 @@ describe("emailing controller", () => {
       expect(mailService.sendEmail).toHaveBeenCalledTimes(1);
       const sentPayload = vi.mocked(mailService.sendEmail).mock.calls[0]?.[0];
       expect(sentPayload).toEqual({
+        senderAccount: "newsletter",
         to: "amcoeur@amcoeur.org",
         replyTo: "contact@amcoeur.org",
         subject: "Actualités d'Amcoeur",

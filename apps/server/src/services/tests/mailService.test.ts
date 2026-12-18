@@ -4,6 +4,7 @@ import {
   formatSenderAddress,
   isTransientSmtpError,
   OvhSmtpProvider,
+  RoutedMailProvider,
 } from "../mailService.js";
 
 vi.mock("../../utils/logger.js", () => ({
@@ -186,6 +187,60 @@ describe("mailService", () => {
       expect(sendMail).toHaveBeenCalledTimes(3);
       expect(sleep).toHaveBeenNthCalledWith(1, 250);
       expect(sleep).toHaveBeenNthCalledWith(2, 500);
+    });
+  });
+
+  describe("RoutedMailProvider (dual-sender routing)", () => {
+    it("routes transactional emails to noreply by default and campaigns to newsletter", async () => {
+      const noreplySendMail = vi.fn().mockResolvedValue({ messageId: "nr-1" });
+      const newsletterSendMail = vi
+        .fn()
+        .mockResolvedValue({ messageId: "nl-1" });
+      const verify = vi.fn().mockResolvedValue(true);
+
+      const router = new RoutedMailProvider({
+        noreply: new OvhSmtpProvider({
+          user: "noreply@amcoeur.org",
+          transporter: { sendMail: noreplySendMail, verify },
+        }),
+        newsletter: new OvhSmtpProvider({
+          user: "newsletter@amcoeur.org",
+          transporter: { sendMail: newsletterSendMail, verify },
+        }),
+      });
+
+      await router.send({
+        to: "visitor@example.com",
+        replyTo: "contact@amcoeur.org",
+        subject: "Contact confirmation",
+        text: "Thank you",
+      });
+
+      await router.send({
+        senderAccount: "newsletter",
+        to: "amcoeur@amcoeur.org",
+        replyTo: "contact@amcoeur.org",
+        subject: "Monthly newsletter",
+        html: "<p>News</p>",
+      });
+
+      expect(noreplySendMail).toHaveBeenCalledTimes(1);
+      expect(noreplySendMail).toHaveBeenCalledWith({
+        to: "visitor@example.com",
+        from: "Amcoeur <noreply@amcoeur.org>",
+        replyTo: "contact@amcoeur.org",
+        subject: "Contact confirmation",
+        text: "Thank you",
+      });
+
+      expect(newsletterSendMail).toHaveBeenCalledTimes(1);
+      expect(newsletterSendMail).toHaveBeenCalledWith({
+        to: "amcoeur@amcoeur.org",
+        from: "Amcoeur <newsletter@amcoeur.org>",
+        replyTo: "contact@amcoeur.org",
+        subject: "Monthly newsletter",
+        html: "<p>News</p>",
+      });
     });
   });
 });
