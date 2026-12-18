@@ -72,6 +72,8 @@ export function EmailingLayout() {
     ? t("emailing.header.freshness.loading")
     : formatOvhFreshness(statsData?.ovh.fetchedAt, t, nowMs);
 
+  const hasRgpdAlert = (statsData?.audit?.unsubscribedInOvh.length ?? 0) > 0;
+
   const tabs: EmailingTab[] = [
     {
       id: "overview",
@@ -87,6 +89,7 @@ export function EmailingLayout() {
       label: t("emailing.tabs.ovhList"),
       icon: <Mail size={17} />,
       badge: hasEmailingAccess && statsData ? statsData.ovh.count : undefined,
+      badgeTone: hasRgpdAlert ? "alert" : "default",
       visible: hasEmailingAccess,
     },
     {
@@ -109,6 +112,7 @@ export function EmailingLayout() {
         hasEmailingAccess && statsData
           ? statsData.db.unsubscribesCount
           : undefined,
+      badgeTone: hasRgpdAlert ? "alert" : "default",
       visible: hasEmailingAccess,
     },
   ];

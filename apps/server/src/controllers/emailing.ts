@@ -1,4 +1,11 @@
-import type { EmailBlock, EmailCampaignDto, EmailImageBlock } from "@amcoeur/types";
+import type {
+  EmailBlock,
+  EmailCampaignDto,
+  EmailImageBlock,
+  MailingListStatsResponse,
+  OvhHealthAudit,
+  PurgeUnsubscribedResponse,
+} from "@amcoeur/types";
 import { EmailBlockType } from "@amcoeur/types";
 import type { Request, Response } from "express";
 import fs from "fs";
@@ -29,6 +36,12 @@ import {
 import { sendEmail } from "../services/mailService.js";
 import { logger } from "../utils/logger.js";
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+const normalizeEmail = (email: string): string => email.toLowerCase().trim();
+
+const isValidEmail = (email: string): boolean => EMAIL_REGEX.test(email);
+
 const extractErrorMessage = (error: unknown): string => {
   if (error instanceof Error && error.message) {
     return error.message;
@@ -37,6 +50,108 @@ const extractErrorMessage = (error: unknown): string => {
     return error;
   }
   return "Erreur inconnue";
+};
+
+/**
+ * Computes the cross-referenced health audit across OVH subscribers, local Contacts, and Unsubscribes.
+ */
+export const computeOvhHealthAudit = (params: {
+  ovhSubscribers: string[];
+  contactEmails: string[];
+  unsubscribedEmails: string[];
+  fetchedAt: string;
+}): OvhHealthAudit => {
+  const { ovhSubscribers, contactEmails, unsubscribedEmails, fetchedAt } = params;
+
+  const unsubscribedSet = new Set(unsubscribedEmails.map(normalizeEmail));
+  const contactSet = new Set(contactEmails.map(normalizeEmail));
+
+  const seenOvh = new Set<string>();
+  const unsubscribedInOvh: string[] = [];
+  let ovhOnlyCount = 0;
+
+  for (const rawEmail of ovhSubscribers) {
+    const normalized = normalizeEmail(rawEmail);
+    if (seenOvh.has(normalized)) {
+      continue;
+    }
+    seenOvh.add(normalized);
+
+    if (unsubscribedSet.has(normalized)) {
+      unsubscribedInOvh.push(normalized);
+    } else if (!contactSet.has(normalized)) {
+      ovhOnlyCount++;
+    }
+  }
+
+  unsubscribedInOvh.sort((a, b) => a.localeCompare(b));
+
+  const seenEligibleContacts = new Set<string>();
+  let syncedCount = 0;
+  let pendingToOvhCount = 0;
+
+  for (const rawEmail of contactEmails) {
+    const normalized = normalizeEmail(rawEmail);
+    if (
+      seenEligibleContacts.has(normalized) ||
+      unsubscribedSet.has(normalized) ||
+      !isValidEmail(normalized)
+    ) {
+      continue;
+    }
+    seenEligibleContacts.add(normalized);
+
+    if (seenOvh.has(normalized)) {
+      syncedCount++;
+    } else {
+      pendingToOvhCount++;
+    }
+  }
+
+  return {
+    ovhCount: ovhSubscribers.length,
+    contactsCount: contactEmails.length,
+    unsubscribesCount: unsubscribedEmails.length,
+    unsubscribedInOvh,
+    ovhOnlyCount,
+    pendingToOvhCount,
+    syncedCount,
+    fetchedAt,
+  };
+};
+
+const buildMailingListStatsPayload = async (
+  forceRefresh: boolean,
+): Promise<MailingListStatsResponse> => {
+  const domain = "amcoeur.org";
+  const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
+
+  const [ovhResult, unsubscribes, contacts] = await Promise.all([
+    getMailingListSubscribersWithMeta(domain, mailingList, { forceRefresh }),
+    Unsubscribe.find().select("email"),
+    Contact.find().select("email"),
+  ]);
+
+  const audit = computeOvhHealthAudit({
+    ovhSubscribers: ovhResult.subscribers,
+    contactEmails: contacts.map((c) => c.email),
+    unsubscribedEmails: unsubscribes.map((u) => u.email),
+    fetchedAt: ovhResult.fetchedAt,
+  });
+
+  return {
+    ovh: {
+      count: ovhResult.subscribers.length,
+      name: mailingList,
+      emails: ovhResult.subscribers,
+      fetchedAt: ovhResult.fetchedAt,
+    },
+    db: {
+      contactsCount: contacts.length,
+      unsubscribesCount: unsubscribes.length,
+    },
+    audit,
+  };
 };
 
 
@@ -132,31 +247,12 @@ export const sendCampaign = async (req: Request, res: Response) => {
 };
 
 /**
- * Force refresh the mailing list cache and return new stats
+ * Force refresh the mailing list cache and return new stats with health audit
  */
 export const refreshMailingList = async (_req: Request, res: Response) => {
   try {
-    const domain = "amcoeur.org";
-    const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
-
-    const [ovhResult, dbUnsubscribesCount, dbContactsCount] = await Promise.all([
-      getMailingListSubscribersWithMeta(domain, mailingList, { forceRefresh: true }),
-      Unsubscribe.countDocuments(),
-      Contact.countDocuments(),
-    ]);
-
-    return res.status(200).json({
-      ovh: {
-        count: ovhResult.subscribers.length,
-        name: mailingList,
-        emails: ovhResult.subscribers,
-        fetchedAt: ovhResult.fetchedAt,
-      },
-      db: {
-        contactsCount: dbContactsCount,
-        unsubscribesCount: dbUnsubscribesCount,
-      }
-    });
+    const payload = await buildMailingListStatsPayload(true);
+    return res.status(200).json(payload);
   } catch (err) {
     logger.error("Error in refreshMailingList:", err);
     return res.status(500).send("Erreur lors du rafraîchissement de la liste");
@@ -245,34 +341,102 @@ export const exportOVHList = async (_req: Request, res: Response) => {
 };
 
 /**
- * Get statistics for mailing list and local database
+ * Get statistics and cross-referenced health audit for mailing list and local database
  */
 export const getMailingListStats = async (_req: Request, res: Response) => {
+  try {
+    const payload = await buildMailingListStatsPayload(false);
+    return res.status(200).json(payload);
+  } catch (err) {
+    logger.error("Error in getMailingListStats:", err);
+    return res.status(500).send("Erreur lors de la récupération des statistiques");
+  }
+};
+
+/**
+ * Get the cross-referenced OVH mailing list health audit
+ */
+export const getOvhHealthAudit = async (req: Request, res: Response) => {
+  try {
+    const forceRefresh = req.query.forceRefresh === "true";
+    const payload = await buildMailingListStatsPayload(forceRefresh);
+    return res.status(200).json(payload.audit);
+  } catch (err) {
+    logger.error("Error in getOvhHealthAudit:", err);
+    return res.status(500).send("Erreur lors de l'audit de la liste OVH");
+  }
+};
+
+/**
+ * Force-fetch OVH subscribers and remove all emails currently present in Unsubscribes
+ * via a tracked background job protected by the distributed sync lock.
+ */
+export const purgeUnsubscribedFromOvh = async (_req: Request, res: Response) => {
   try {
     const domain = "amcoeur.org";
     const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
 
-    const [ovhResult, dbUnsubscribesCount, dbContactsCount] = await Promise.all([
-      getMailingListSubscribersWithMeta(domain, mailingList),
-      Unsubscribe.countDocuments(),
-      Contact.countDocuments(),
+    // Always fetch fresh OVH data so recent manual uploads are included
+    const [ovhResult, unsubscribes] = await Promise.all([
+      getMailingListSubscribersWithMeta(domain, mailingList, { forceRefresh: true }),
+      Unsubscribe.find().select("email"),
     ]);
 
-    return res.status(200).json({
-      ovh: {
-        count: ovhResult.subscribers.length,
-        name: mailingList,
-        emails: ovhResult.subscribers,
-        fetchedAt: ovhResult.fetchedAt,
-      },
-      db: {
-        contactsCount: dbContactsCount,
-        unsubscribesCount: dbUnsubscribesCount,
+    const unsubscribedSet = new Set(unsubscribes.map((u) => normalizeEmail(u.email)));
+    const seen = new Set<string>();
+    const toRemove: string[] = [];
+
+    for (const rawEmail of ovhResult.subscribers) {
+      const normalized = normalizeEmail(rawEmail);
+      if (unsubscribedSet.has(normalized) && !seen.has(normalized)) {
+        seen.add(normalized);
+        toRemove.push(normalized);
       }
+    }
+
+    if (toRemove.length === 0) {
+      const responseBody: PurgeUnsubscribedResponse = {
+        message: "Aucun désinscrit présent sur OVH",
+        jobId: null,
+        totalToRemove: 0,
+      };
+      return res.status(200).json(responseBody);
+    }
+
+    const jobId = uuidv4();
+    const lockAcquired = await acquireSyncLock(jobId);
+    if (!lockAcquired) {
+      const activeJobId = await getActiveSyncJobId();
+      return res.status(409).json({
+        message: "Une synchronisation est déjà en cours",
+        activeJobId,
+      });
+    }
+
+    try {
+      await createSyncJob(jobId, toRemove.length);
+    } catch (err) {
+      await releaseSyncLock(jobId);
+      throw err;
+    }
+
+    void executeSyncJob({
+      jobId,
+      domain,
+      mailingList,
+      toAdd: [],
+      toRemove,
     });
+
+    const responseBody: PurgeUnsubscribedResponse = {
+      message: "Purge des désinscrits lancée en arrière-plan",
+      jobId,
+      totalToRemove: toRemove.length,
+    };
+    return res.status(202).json(responseBody);
   } catch (err) {
-    logger.error("Error in getMailingListStats:", err);
-    return res.status(500).send("Erreur lors de la récupération des statistiques");
+    logger.error("Error in purgeUnsubscribedFromOvh:", err);
+    return res.status(500).send("Erreur lors de la purge des désinscrits sur OVH");
   }
 };
 
