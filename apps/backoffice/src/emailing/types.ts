@@ -2,6 +2,8 @@ import {
   AddOvhSubscriberConflictResponse,
   AddOvhSubscriberRequest,
   AddOvhSubscriberResponse,
+  AddUnsubscribeRequest,
+  AddUnsubscribeResponse,
   BulkRemoveOvhSubscribersRequest,
   BulkRemoveOvhSubscribersResponse,
   Contact,
@@ -12,15 +14,21 @@ import {
   OvhSubscribersCounts,
   OvhSubscriberStatus,
   PaginatedOvhSubscribersResponse,
+  PaginatedUnsubscribesResponse,
   PurgeUnsubscribedResponse,
+  RemoveUnsubscribeResponse,
   RepatriateOvhSubscribersRequest,
   RepatriateOvhSubscribersResponse,
+  UnsubscribeItem,
+  UnsubscribesCounts,
 } from "@amcoeur/types";
 
 export type {
   AddOvhSubscriberConflictResponse,
   AddOvhSubscriberRequest,
   AddOvhSubscriberResponse,
+  AddUnsubscribeRequest,
+  AddUnsubscribeResponse,
   BulkRemoveOvhSubscribersRequest,
   BulkRemoveOvhSubscribersResponse,
   MailingListStatsResponse,
@@ -30,9 +38,13 @@ export type {
   OvhSubscribersCounts,
   OvhSubscriberStatus,
   PaginatedOvhSubscribersResponse,
+  PaginatedUnsubscribesResponse,
   PurgeUnsubscribedResponse,
+  RemoveUnsubscribeResponse,
   RepatriateOvhSubscribersRequest,
   RepatriateOvhSubscribersResponse,
+  UnsubscribeItem,
+  UnsubscribesCounts,
 };
 
 export interface PaginatedContactsResponse {

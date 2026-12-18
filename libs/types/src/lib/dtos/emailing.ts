@@ -121,3 +121,45 @@ export interface RepatriateOvhSubscribersResponse {
   skippedUnsubscribedCount: number;
   invalidCount: number;
 }
+
+export interface UnsubscribeItem {
+  email: string;
+  unsubscribedAt: string;
+  sentToAdmin: boolean;
+  isPresentOnOvh: boolean;
+}
+
+export interface UnsubscribesCounts {
+  all: number;
+  presentOnOvh: number;
+}
+
+export interface PaginatedUnsubscribesResponse {
+  data: UnsubscribeItem[];
+  counts: UnsubscribesCounts;
+  fetchedAt: string;
+  pagination: {
+    total: number;
+    page: number;
+    limit: number;
+    pages: number;
+  };
+}
+
+export const addUnsubscribeSchema = z.object({
+  email: z.string().trim().email("Format d'email invalide"),
+});
+
+export type AddUnsubscribeRequest = z.input<typeof addUnsubscribeSchema>;
+
+export interface AddUnsubscribeResponse {
+  message: string;
+  email: string;
+  alreadyUnsubscribed: boolean;
+  removedFromOvh: boolean;
+}
+
+export interface RemoveUnsubscribeResponse {
+  message: string;
+  email: string;
+}

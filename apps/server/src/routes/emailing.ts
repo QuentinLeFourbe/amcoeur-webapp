@@ -3,6 +3,7 @@ import { Router } from "express";
 
 import {
   addOvhSubscriber,
+  addUnsubscribe,
   bulkRemoveOvhSubscribers,
   exportOVHList,
   exportUnsubscribes,
@@ -10,9 +11,11 @@ import {
   getOvhHealthAudit,
   getOvhSubscribers,
   getSyncStatus,
+  getUnsubscribes,
   purgeUnsubscribedFromOvh,
   refreshMailingList,
   removeSubscriber,
+  removeUnsubscribe,
   repatriateOvhSubscribers,
   sendCampaign,
   syncWithOVH,
@@ -28,6 +31,9 @@ router.get("/subscribers", requiresPermission(UserRole.EMAILING_MANAGER), getOvh
 router.post("/subscribers", requiresPermission(UserRole.EMAILING_MANAGER), addOvhSubscriber);
 router.post("/subscribers/bulk-remove", requiresPermission(UserRole.EMAILING_MANAGER), bulkRemoveOvhSubscribers);
 router.post("/subscribers/repatriate", requiresPermission(UserRole.EMAILING_MANAGER), repatriateOvhSubscribers);
+router.get("/unsubscribes", requiresPermission(UserRole.EMAILING_MANAGER), getUnsubscribes);
+router.post("/unsubscribes", requiresPermission(UserRole.EMAILING_MANAGER), addUnsubscribe);
+router.delete("/unsubscribes/:email", requiresPermission(UserRole.EMAILING_MANAGER), removeUnsubscribe);
 router.get("/sync/status/:jobId", requiresPermission(UserRole.EMAILING_MANAGER), getSyncStatus);
 router.post("/refresh", requiresPermission(UserRole.EMAILING_MANAGER), refreshMailingList);
 router.get("/export-unsubscribes", requiresPermission(UserRole.EMAILING_MANAGER), exportUnsubscribes);
