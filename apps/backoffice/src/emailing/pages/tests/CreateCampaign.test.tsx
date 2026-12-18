@@ -4,7 +4,6 @@ import {
   EmailBlockType,
   EmailButtonAlign,
   EmailButtonVariant,
-  ImageClickAction,
   ImageDisplaySize,
 } from "@amcoeur/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -308,83 +307,6 @@ describe("CreateCampaign", () => {
     expect(
       screen.getByRole("button", { name: /Glisser-déposer une image ici/i }),
     ).toBeDefined();
-  });
-
-  it("configures zoom click action with default hint and validates custom redirect URL", async () => {
-    const { container } = renderComposer();
-
-    fireEvent.change(
-      container.querySelector<HTMLInputElement>('input[name="subject"]')!,
-      { target: { value: "Loto Zoom" } },
-    );
-    fireEvent.change(
-      container.querySelector<HTMLInputElement>('input[name="blocks.0.content"]')!,
-      { target: { value: "Grand Loto" } },
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /^Images$/i }));
-
-    // Switch click action to ZOOM and verify showZoomHint defaults to checked
-    fireEvent.click(
-      screen.getByRole("button", { name: /Aucune \(image statique\)/i }),
-    );
-    fireEvent.click(screen.getByText("Ouvrir en grand (zoom / impression)"));
-
-    const hintCheckbox = container.querySelector<HTMLInputElement>(
-      'input[name="blocks.1.images.0.showZoomHint"]',
-    );
-    expect(hintCheckbox).not.toBeNull();
-    expect(hintCheckbox!.checked).toBe(true);
-
-    // Switch to custom link mode and test invalid URL validation before fixing it
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /Ouvrir en grand \(zoom \/ impression\)/i,
-      }),
-    );
-    fireEvent.click(screen.getByText("Lien personnalisé (https://...)"));
-
-    const linkUrlInput = container.querySelector<HTMLInputElement>(
-      'input[name="blocks.1.images.0.linkUrl"]',
-    );
-    expect(linkUrlInput).not.toBeNull();
-    fireEvent.change(linkUrlInput!, { target: { value: "not-a-valid-url" } });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /Diffuser la campagne/i }),
-    );
-    const errorMessage = await screen.findByText(
-      /L'URL doit commencer par http:\/\/ ou https:\/\//i,
-    );
-    expect(errorMessage).toBeDefined();
-    expect(contactApi.sendEmailCampaign).not.toHaveBeenCalled();
-
-    fireEvent.change(linkUrlInput!, {
-      target: { value: "https://www.helloasso.com/associations/amcoeur" },
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /Diffuser la campagne/i }),
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: /Diffuser à tous les abonnés/i }),
-    );
-
-    await waitFor(() => {
-      expect(contactApi.sendEmailCampaign).toHaveBeenCalledTimes(1);
-    });
-
-    const sentDto = vi.mocked(contactApi.sendEmailCampaign).mock.calls[0][0];
-    expect(sentDto.blocks[1]).toMatchObject({
-      type: EmailBlockType.IMAGE,
-      images: [
-        expect.objectContaining({
-          clickAction: ImageClickAction.LINK,
-          linkUrl: "https://www.helloasso.com/associations/amcoeur",
-          showZoomHint: false,
-        }),
-      ],
-    });
   });
 
   it("adds CTA button block, switches presets, validates custom link, and submits", async () => {

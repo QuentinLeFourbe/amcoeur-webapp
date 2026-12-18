@@ -7,7 +7,6 @@ import {
   EmailCampaignDto,
   EmailImageBlock,
   ImageAspectRatio,
-  ImageClickAction,
   ImageDisplaySize,
 } from "@amcoeur/types";
 import {
@@ -55,9 +54,6 @@ const createDefaultImageSlot = (): EmailImageBlock["images"][number] => ({
   aspectRatio: ImageAspectRatio.AUTO,
   displaySize: ImageDisplaySize.FULL,
   caption: "",
-  clickAction: ImageClickAction.NONE,
-  linkUrl: "",
-  showZoomHint: false,
 });
 
 const resolveSlotDisplaySize = (
@@ -67,19 +63,6 @@ const resolveSlotDisplaySize = (
   (typeof img.maxHeight === "number"
     ? ImageDisplaySize.CUSTOM
     : ImageDisplaySize.FULL);
-
-const getImageFieldError = (
-  errors: FieldErrors<EmailCampaignDto> | undefined,
-  blockIndex: number,
-  imgIndex: number,
-  field: "linkUrl",
-): string | undefined => {
-  const blockErrors = errors?.blocks?.[blockIndex] as
-    | FieldErrors<EmailImageBlock>
-    | undefined;
-  const message = blockErrors?.images?.[imgIndex]?.[field]?.message;
-  return typeof message === "string" ? message : undefined;
-};
 
 const getButtonFieldError = (
   errors: FieldErrors<EmailCampaignDto> | undefined,
@@ -212,47 +195,6 @@ export const EmailBlocksEditor = ({
     });
   };
 
-  const handleClickActionChange = (
-    blockIndex: number,
-    imgIndex: number,
-    nextAction: ImageClickAction,
-  ) => {
-    const block = blocks[blockIndex];
-    const previousAction =
-      block?.type === EmailBlockType.IMAGE
-        ? block.images[imgIndex]?.clickAction
-        : undefined;
-
-    setValue(`blocks.${blockIndex}.images.${imgIndex}.clickAction`, nextAction, {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
-
-    if (nextAction === ImageClickAction.ZOOM) {
-      if (previousAction !== ImageClickAction.ZOOM) {
-        setValue(`blocks.${blockIndex}.images.${imgIndex}.showZoomHint`, true, {
-          shouldDirty: true,
-        });
-      }
-      setValue(`blocks.${blockIndex}.images.${imgIndex}.linkUrl`, "", {
-        shouldDirty: true,
-        shouldValidate: true,
-      });
-      return;
-    }
-
-    setValue(`blocks.${blockIndex}.images.${imgIndex}.showZoomHint`, false, {
-      shouldDirty: true,
-    });
-
-    if (nextAction !== ImageClickAction.LINK) {
-      setValue(`blocks.${blockIndex}.images.${imgIndex}.linkUrl`, "", {
-        shouldDirty: true,
-        shouldValidate: true,
-      });
-    }
-  };
-
   const handleImageDrop = (
     event: DragEvent<HTMLDivElement>,
     slotKey: string,
@@ -295,21 +237,6 @@ export const EmailBlocksEditor = ({
     {
       label: t("emailing.composer.imageBlock.sizes.custom"),
       value: ImageDisplaySize.CUSTOM,
-    },
-  ];
-
-  const clickActionOptions = [
-    {
-      label: t("emailing.composer.imageBlock.clickActions.none"),
-      value: ImageClickAction.NONE,
-    },
-    {
-      label: t("emailing.composer.imageBlock.clickActions.zoom"),
-      value: ImageClickAction.ZOOM,
-    },
-    {
-      label: t("emailing.composer.imageBlock.clickActions.link"),
-      value: ImageClickAction.LINK,
     },
   ];
 
@@ -442,8 +369,6 @@ export const EmailBlocksEditor = ({
                   >
                     {block.images.map((img, imgIndex: number) => {
                       const currentSize = resolveSlotDisplaySize(img);
-                      const currentClickAction =
-                        img.clickAction ?? ImageClickAction.NONE;
                       const slotKey = `${field.id}-${imgIndex}`;
                       const isDragging = dragOverSlot === slotKey;
 
@@ -592,51 +517,6 @@ export const EmailBlocksEditor = ({
                               width="small"
                             >
                               {t("emailing.composer.imageBlock.maxHeightLabel")}
-                            </FormInput>
-                          )}
-                          <FormSelect
-                            options={clickActionOptions}
-                            value={currentClickAction}
-                            onChange={(val) =>
-                              handleClickActionChange(
-                                index,
-                                imgIndex,
-                                val as ImageClickAction,
-                              )
-                            }
-                          >
-                            {t("emailing.composer.imageBlock.clickActionLabel")}
-                          </FormSelect>
-                          {currentClickAction === ImageClickAction.ZOOM && (
-                            <FormInput
-                              type="checkbox"
-                              register={register(
-                                `blocks.${index}.images.${imgIndex}.showZoomHint`,
-                              )}
-                            >
-                              {t(
-                                "emailing.composer.imageBlock.showZoomHintLabel",
-                              )}
-                            </FormInput>
-                          )}
-                          {currentClickAction === ImageClickAction.LINK && (
-                            <FormInput
-                              type="url"
-                              register={register(
-                                `blocks.${index}.images.${imgIndex}.linkUrl`,
-                              )}
-                              placeholder={t(
-                                "emailing.composer.imageBlock.linkUrlPlaceholder",
-                              )}
-                              errorMessage={getImageFieldError(
-                                errors,
-                                index,
-                                imgIndex,
-                                "linkUrl",
-                              )}
-                              width="medium"
-                            >
-                              {t("emailing.composer.imageBlock.linkUrlLabel")}
                             </FormInput>
                           )}
                           <FormInput

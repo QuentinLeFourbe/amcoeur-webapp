@@ -3,7 +3,6 @@ import {
   EmailButtonAlign,
   EmailButtonVariant,
   ImageAspectRatio,
-  ImageClickAction,
   ImageDisplaySize,
 } from "@amcoeur/types";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -124,7 +123,7 @@ describe("campaignDraft utils", () => {
     expect(loadCampaignDraft()).toBeNull();
   });
 
-  it("rebuilds form blocks with sane image defaults and preserves click action settings", () => {
+  it("rebuilds form blocks with sane image defaults", () => {
     const blocks = campaignSnapshotsToFormBlocks([
       {
         type: EmailBlockType.IMAGE,
@@ -133,13 +132,6 @@ describe("campaignDraft utils", () => {
           {
             url: "https://a/b.jpg",
             maxHeight: 280,
-            clickAction: ImageClickAction.ZOOM,
-            showZoomHint: true,
-          },
-          {
-            url: "https://a/c.jpg",
-            clickAction: ImageClickAction.LINK,
-            linkUrl: "https://www.helloasso.com/associations/amcoeur",
           },
         ],
       },
@@ -155,9 +147,6 @@ describe("campaignDraft utils", () => {
             displaySize: ImageDisplaySize.FULL,
             maxHeight: undefined,
             caption: "",
-            clickAction: ImageClickAction.NONE,
-            linkUrl: "",
-            showZoomHint: false,
           },
           {
             url: "https://a/b.jpg",
@@ -165,19 +154,6 @@ describe("campaignDraft utils", () => {
             displaySize: ImageDisplaySize.CUSTOM,
             maxHeight: 280,
             caption: "",
-            clickAction: ImageClickAction.ZOOM,
-            linkUrl: "",
-            showZoomHint: true,
-          },
-          {
-            url: "https://a/c.jpg",
-            aspectRatio: ImageAspectRatio.AUTO,
-            displaySize: ImageDisplaySize.FULL,
-            maxHeight: undefined,
-            caption: "",
-            clickAction: ImageClickAction.LINK,
-            linkUrl: "https://www.helloasso.com/associations/amcoeur",
-            showZoomHint: false,
           },
         ],
       },
@@ -197,8 +173,6 @@ describe("campaignDraft utils", () => {
           aspectRatio: ImageAspectRatio.AUTO,
           displaySize: ImageDisplaySize.FULL,
           caption: "",
-          clickAction: ImageClickAction.NONE,
-          showZoomHint: false,
         },
         {
           url: "https://a/b.jpg",
@@ -206,17 +180,6 @@ describe("campaignDraft utils", () => {
           displaySize: ImageDisplaySize.CUSTOM,
           maxHeight: 280,
           caption: "",
-          clickAction: ImageClickAction.ZOOM,
-          showZoomHint: true,
-        },
-        {
-          url: "https://a/c.jpg",
-          aspectRatio: ImageAspectRatio.AUTO,
-          displaySize: ImageDisplaySize.FULL,
-          caption: "",
-          clickAction: ImageClickAction.LINK,
-          linkUrl: "https://www.helloasso.com/associations/amcoeur",
-          showZoomHint: false,
         },
       ],
     });

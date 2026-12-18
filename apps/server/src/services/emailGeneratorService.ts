@@ -42,9 +42,6 @@ export const generateEmailHtml = async (
               displaySize: img.displaySize,
               maxHeight: img.maxHeight,
               caption: img.caption,
-              clickAction: img.clickAction,
-              linkUrl: img.linkUrl,
-              showZoomHint: img.showZoomHint,
             }))
           };
         case EmailBlockType.BUTTON:

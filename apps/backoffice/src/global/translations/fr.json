@@ -386,16 +386,7 @@
           "medium": "Moyenne (350 px)",
           "small": "Petite (200 px)",
           "custom": "Personnalisée"
-        },
-        "clickActionLabel": "Action au clic",
-        "clickActions": {
-          "none": "Aucune (image statique)",
-          "zoom": "Ouvrir en grand (zoom / impression)",
-          "link": "Lien personnalisé (https://...)"
-        },
-        "linkUrlLabel": "Lien de redirection",
-        "linkUrlPlaceholder": "https://www.helloasso.com/...",
-        "showZoomHintLabel": "Afficher l'aide sous l'affiche (cliquer pour agrandir / imprimer)"
+        }
       },
       "addButton": "Bouton CTA",
       "buttonBlock": {

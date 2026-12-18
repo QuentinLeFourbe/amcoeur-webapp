@@ -25,8 +25,6 @@ export interface TextBlock {
 
 export type ImageDisplaySizePreset = 'full' | 'medium' | 'small' | 'custom';
 
-export type ImageClickActionMode = 'none' | 'zoom' | 'link';
-
 /**
  * Represents an image block that can contain up to 3 images.
  */
@@ -47,12 +45,6 @@ export interface ImageBlock {
     maxHeight?: number;
     /** Optional caption text displayed below the image */
     caption?: string;
-    /** Optional click behavior: open HD image to zoom/print, redirect to linkUrl, or static */
-    clickAction?: ImageClickActionMode;
-    /** Custom destination URL when clickAction is 'link' */
-    linkUrl?: string;
-    /** Whether to render a small zoom/print hint below zoomable images */
-    showZoomHint?: boolean;
   }[];
 }
 

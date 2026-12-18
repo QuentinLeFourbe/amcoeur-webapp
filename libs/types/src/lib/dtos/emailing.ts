@@ -6,7 +6,6 @@ import type {
   EmailButtonAlign,
   EmailButtonVariant,
   ImageAspectRatio,
-  ImageClickAction,
   ImageDisplaySize,
 } from "../emailCampaign.js";
 
@@ -351,9 +350,6 @@ export interface CampaignImageSnapshot {
   displaySize?: ImageDisplaySize;
   maxHeight?: number;
   caption?: string;
-  clickAction?: ImageClickAction;
-  linkUrl?: string;
-  showZoomHint?: boolean;
 }
 
 export type CampaignBlockSnapshot =
