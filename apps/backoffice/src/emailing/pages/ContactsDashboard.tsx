@@ -23,7 +23,7 @@ import Button from "../../global/components/atoms/Button/Button";
 import Card from "../../global/components/atoms/Card/Card";
 import Input from "../../global/components/atoms/Input/Input";
 import Spinner from "../../global/components/atoms/Spinner/Spinner";
-import Table from "../../global/components/atoms/Table/Table";
+import Table, { TableSkeletonRows } from "../../global/components/atoms/Table/Table";
 import Modal from "../../global/components/molecules/Modal/Modal";
 import Pagination from "../../global/components/molecules/Pagination/Pagination";
 import { exportContacts } from "../api/contact";
@@ -477,11 +477,7 @@ function ContactsDashboard() {
         )}
 
         {/* Contacts table / loading / error / empty */}
-        {isPendingContacts ? (
-          <div className={loadingWrapperStyle}>
-            <Spinner color="amcoeurRose" />
-          </div>
-        ) : isError ? (
+        {isError ? (
           <div className={errorStateStyle} role="alert">
             <div className={errorStateMessageStyle}>
               <AlertTriangle size={18} />
@@ -503,19 +499,34 @@ function ContactsDashboard() {
           <>
             <div className={resultsMetaStyle}>
               <span>
-                {t("emailing.contactsPage.resultsCount", {
-                  count: pagination.total,
-                })}
+                {isPendingContacts
+                  ? t("common.table.loading")
+                  : t("emailing.contactsPage.resultsCount", {
+                      count: pagination.total,
+                    })}
               </span>
-              {isFetching && <Spinner size={16} color="amcoeurRose" inline />}
+              {(isPendingContacts || isFetching) && (
+                <span className={fetchingStatusStyle}>
+                  <Spinner size={15} color="amcoeurRose" inline />
+                  {!isPendingContacts && <span>{t("common.table.updating")}</span>}
+                </span>
+              )}
             </div>
 
-            {items.length === 0 ? (
+            {!isPendingContacts && items.length === 0 ? (
               <div className={emptyStateStyle}>
                 {t("emailing.contactsPage.empty")}
               </div>
             ) : (
-              <Table>
+              <Table
+                isLoading={isPendingContacts}
+                isFetching={isFetching}
+                loadingLabel={
+                  isPendingContacts
+                    ? t("common.table.loading")
+                    : t("common.table.updating")
+                }
+              >
                 <thead>
                   <tr>
                     <th>{t("emailing.contactsPage.columns.lastName")}</th>
@@ -530,78 +541,82 @@ function ContactsDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((contact) => (
-                    <tr key={contact._id ?? contact.email}>
-                      <td>{contact.lastName || "—"}</td>
-                      <td>{contact.firstName || "—"}</td>
-                      <td className={emailCellStyle}>{contact.email}</td>
-                      <td>{contact.city || "—"}</td>
-                      <td>
-                        <span
-                          className={cx(
-                            statusBadgeStyle,
-                            getStatusBadgeStyle(contact.mailingStatus),
-                          )}
-                        >
-                          {t(
-                            `emailing.contactsPage.statuses.${contact.mailingStatus}`,
-                          )}
-                        </span>
-                      </td>
-                      <td>
-                        {new Date(contact.createdAt).toLocaleDateString("fr-FR")}
-                      </td>
-                      <td>
-                        <div className={rowActionsStyle}>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditModal(contact)}
-                            className={editButtonStyle}
-                            title={t("emailing.contactsPage.actions.editTitle")}
-                            aria-label={t(
-                              "emailing.contactsPage.actions.editTitle",
+                  {isPendingContacts ? (
+                    <TableSkeletonRows columns={7} rows={6} />
+                  ) : (
+                    items.map((contact) => (
+                      <tr key={contact._id ?? contact.email}>
+                        <td>{contact.lastName || "—"}</td>
+                        <td>{contact.firstName || "—"}</td>
+                        <td className={emailCellStyle}>{contact.email}</td>
+                        <td>{contact.city || "—"}</td>
+                        <td>
+                          <span
+                            className={cx(
+                              statusBadgeStyle,
+                              getStatusBadgeStyle(contact.mailingStatus),
                             )}
                           >
-                            <Pencil size={16} />
-                          </button>
-                          {contact.mailingStatus !== "unsubscribed" && (
+                            {t(
+                              `emailing.contactsPage.statuses.${contact.mailingStatus}`,
+                            )}
+                          </span>
+                        </td>
+                        <td>
+                          {new Date(contact.createdAt).toLocaleDateString("fr-FR")}
+                        </td>
+                        <td>
+                          <div className={rowActionsStyle}>
                             <button
                               type="button"
-                              onClick={() => setContactToUnsubscribe(contact)}
-                              className={unsubscribeButtonStyle}
+                              onClick={() => handleOpenEditModal(contact)}
+                              className={editButtonStyle}
+                              title={t("emailing.contactsPage.actions.editTitle")}
+                              aria-label={t(
+                                "emailing.contactsPage.actions.editTitle",
+                              )}
+                            >
+                              <Pencil size={16} />
+                            </button>
+                            {contact.mailingStatus !== "unsubscribed" && (
+                              <button
+                                type="button"
+                                onClick={() => setContactToUnsubscribe(contact)}
+                                className={unsubscribeButtonStyle}
+                                title={t(
+                                  "emailing.contactsPage.actions.unsubscribeTitle",
+                                )}
+                                aria-label={t(
+                                  "emailing.contactsPage.actions.unsubscribeTitle",
+                                )}
+                                disabled={addUnsubscribeMutation.isPending}
+                              >
+                                <UserX size={16} />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setContactToDelete(contact)}
+                              className={removeButtonStyle}
                               title={t(
-                                "emailing.contactsPage.actions.unsubscribeTitle",
+                                "emailing.contactsPage.actions.deleteTitle",
                               )}
                               aria-label={t(
-                                "emailing.contactsPage.actions.unsubscribeTitle",
+                                "emailing.contactsPage.actions.deleteTitle",
                               )}
-                              disabled={addUnsubscribeMutation.isPending}
                             >
-                              <UserX size={16} />
+                              <Trash2 size={16} />
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setContactToDelete(contact)}
-                            className={removeButtonStyle}
-                            title={t(
-                              "emailing.contactsPage.actions.deleteTitle",
-                            )}
-                            aria-label={t(
-                              "emailing.contactsPage.actions.deleteTitle",
-                            )}
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </Table>
             )}
 
-            {pagination.pages > 1 && (
+            {!isPendingContacts && pagination.pages > 1 && (
               <div className={paginationWrapperStyle}>
                 <Pagination
                   currentPage={pagination.page}
@@ -936,10 +951,11 @@ const dismissButtonStyle = css({
   },
 });
 
-const loadingWrapperStyle = css({
-  display: "flex",
-  justifyContent: "center",
-  padding: "2.5rem",
+const fetchingStatusStyle = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "0.4rem",
+  color: "amcoeurPale",
 });
 
 const errorStateStyle = css({

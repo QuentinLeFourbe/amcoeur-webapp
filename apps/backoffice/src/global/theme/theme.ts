@@ -34,6 +34,14 @@ export const theme = {
     },
     keyframes: {
       spin: { "from": { transform: "rotate(0deg)" }, "to": { transform: "rotate(360deg)" } },
+      skeletonPulse: {
+        "0%, 100%": { opacity: 0.35 },
+        "50%": { opacity: 0.75 },
+      },
+      tableProgress: {
+        "0%": { transform: "translateX(-100%)" },
+        "100%": { transform: "translateX(260%)" },
+      },
     },
   },
 };

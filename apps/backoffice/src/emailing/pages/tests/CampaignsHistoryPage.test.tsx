@@ -127,4 +127,16 @@ describe("CampaignsHistoryPage", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Réessayer" })).toBeTruthy();
   });
+
+  it("renders table skeleton rows and loading status while campaigns are pending", () => {
+    vi.mocked(contactApi.getCampaigns).mockReturnValue(new Promise(() => {}));
+
+    renderPage();
+
+    expect(screen.getByText("Chargement des données...")).toBeTruthy();
+    expect(
+      screen.getByRole("progressbar", { name: "Chargement des données..." }),
+    ).toBeTruthy();
+    expect(screen.getAllByTestId("table-skeleton-row")).toHaveLength(5);
+  });
 });

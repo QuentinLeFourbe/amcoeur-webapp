@@ -1,5 +1,5 @@
 import { PageDataClient } from "@amcoeur/types";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError, AxiosResponse } from "axios";
 
 import {
@@ -17,6 +17,7 @@ export const useGetPages = (params: { page?: number; limit?: number } = {}) => {
   const query = useQuery({
     queryKey: ["pages", params],
     queryFn: () => getPages(params),
+    placeholderData: keepPreviousData,
   });
   return query;
 };
