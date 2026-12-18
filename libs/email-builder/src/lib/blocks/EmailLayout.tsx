@@ -86,21 +86,26 @@ export const EmailLayout = ({
       <Preview>{previewText || ''}</Preview>
       <Body style={main}>
         <Container style={container}>
+          <Section style={accentBar}>&nbsp;</Section>
           <Section style={header}>
             <Row>
-              <Column align="left" style={{ verticalAlign: 'middle' }}>
+              <Column align="left" style={headerLeftColumn}>
                 <Link href="https://amcoeur.org" style={headerLogoLink}>
                   <span style={logoBadgeHeader}>
                     <Img
                       src={logoSrc}
-                      width="72"
+                      width="52"
                       alt="Amcoeur"
                       style={logoImage}
                     />
                   </span>
+                  <span style={headerBrandText}>
+                    <span style={headerBrandName}>Amcoeur</span>
+                    <span style={headerBrandSubtitle}>Protection animale</span>
+                  </span>
                 </Link>
               </Column>
-              <Column align="right" style={{ verticalAlign: 'middle' }}>
+              <Column align="right" style={headerRightColumn}>
                 <Link href="https://amcoeur.org/don" style={donatePill}>
                   Faire un don
                 </Link>
@@ -194,13 +199,29 @@ const container = {
   backgroundColor: '#FFFFFF',
   borderRadius: '12px',
   border: '1px solid #EAEAEA',
-  borderTop: '4px solid #E11D48',
   overflow: 'hidden',
 };
 
+const accentBar = {
+  backgroundColor: '#E11D48',
+  height: '6px',
+  lineHeight: '6px',
+  fontSize: '0',
+};
+
 const header = {
-  padding: '18px 32px',
-  borderBottom: '1px solid #F3F4F6',
+  backgroundColor: '#FFF5F7',
+  borderBottom: '1px solid #FBCFE8',
+};
+
+const headerLeftColumn = {
+  padding: '16px 12px 16px 32px',
+  verticalAlign: 'middle' as const,
+};
+
+const headerRightColumn = {
+  padding: '16px 32px 16px 12px',
+  verticalAlign: 'middle' as const,
 };
 
 const headerLogoLink = {
@@ -216,7 +237,32 @@ const logoBadgeBase = {
 
 const logoBadgeHeader = {
   ...logoBadgeBase,
-  padding: '6px 10px',
+  padding: '5px 8px',
+  border: '1px solid #FBCFE8',
+  verticalAlign: 'middle' as const,
+};
+
+const headerBrandText = {
+  display: 'inline-block',
+  verticalAlign: 'middle' as const,
+  marginLeft: '12px',
+};
+
+const headerBrandName = {
+  display: 'block',
+  fontFamily: "'Playfair Display', Georgia, 'Times New Roman', serif",
+  fontSize: '18px',
+  lineHeight: '22px',
+  fontWeight: '700',
+  color: '#E11D48',
+};
+
+const headerBrandSubtitle = {
+  display: 'block',
+  fontSize: '11px',
+  lineHeight: '15px',
+  fontWeight: '500',
+  color: '#6B7280',
 };
 
 const logoBadgeFooter = {
@@ -235,8 +281,8 @@ const donatePill = {
   display: 'inline-block',
   padding: '8px 14px',
   borderRadius: '999px',
-  backgroundColor: '#FFF0F5',
-  border: '1px solid #FBCFE8',
+  backgroundColor: '#FFFFFF',
+  border: '1px solid #E11D48',
   color: '#E11D48',
   fontSize: '13px',
   fontWeight: '600',

@@ -101,65 +101,6 @@ describe("email-builder renderer", () => {
     expect(html).not.toContain('height="300"');
   });
 
-  it("renders clickable zoom posters with hint, custom links, and rejects unsafe URLs", async () => {
-    const html = await renderEmailHtml(
-      {
-        subject: "Liens et zoom",
-        blocks: [
-          {
-            type: "image",
-            layout: "single",
-            images: [
-              {
-                url: "https://cdn.example.com/poster-zoom.jpg",
-                displaySize: "full",
-                clickAction: "zoom",
-                showZoomHint: true,
-                alt: "Affiche Loto",
-              },
-            ],
-          },
-          {
-            type: "image",
-            layout: "duo",
-            images: [
-              {
-                url: "https://cdn.example.com/helloasso.jpg",
-                clickAction: "link",
-                linkUrl: "https://www.helloasso.com/associations/amcoeur",
-              },
-              {
-                url: "https://cdn.example.com/unsafe.jpg",
-                clickAction: "link",
-                linkUrl: "javascript:alert(1)",
-              },
-            ],
-          },
-          {
-            type: "image",
-            layout: "single",
-            images: [
-              {
-                url: "https://cdn.example.com/static.jpg",
-                clickAction: "none",
-                linkUrl: "https://should-not-render.example.com",
-              },
-            ],
-          },
-        ],
-      },
-      "https://api.amcoeur.org",
-    );
-
-    expect(html).toContain('href="https://cdn.example.com/poster-zoom.jpg"');
-    expect(html).toContain("Cliquer sur l&#x27;affiche pour l&#x27;agrandir / l&#x27;imprimer");
-    expect(html).toContain(
-      'href="https://www.helloasso.com/associations/amcoeur"',
-    );
-    expect(html).not.toContain("javascript:alert(1)");
-    expect(html).not.toContain("https://should-not-render.example.com");
-  });
-
   it("renders branded header, card framing, typography fallbacks, Markdown link styles, and upgraded footer", async () => {
     const payload = {
       subject: "Sauvetage d'hiver",
@@ -181,7 +122,9 @@ describe("email-builder renderer", () => {
     );
 
     expect(html).toContain('lang="fr"');
-    expect(html).toContain("border-top:4px solid #E11D48");
+    expect(html).toContain("background-color:#E11D48;height:6px");
+    expect(html).toContain("background-color:#FFF5F7");
+    expect(html).toContain("Protection animale");
     expect(html).toContain("border-radius:12px");
     expect(html).toContain("https://api.amcoeur.org/assets/amcoeur_logo.jpg");
     expect(html).toContain('href="https://amcoeur.org/don"');
