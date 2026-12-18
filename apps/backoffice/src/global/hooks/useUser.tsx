@@ -9,15 +9,16 @@ export const useCurrentUser = () => {
   const query = useQuery({
     queryKey: ["currentUser"],
     queryFn: getCurrentUser,
-    retry: 0,
+    retry: false,
   });
 
-  useEffect(() => {
-    if (query.data) {
-      if (checkUserPermissions(query.data.data, ["inactive"]))
-        router.navigate("/inactive", { replace: true });
-    }
-  }, [query.data]);
+  const currentUser = query.data?.data ?? undefined;
 
-  return { currentUser: query.data?.data, ...query };
+  useEffect(() => {
+    if (currentUser && checkUserPermissions(currentUser, ["inactive"])) {
+      void router.navigate("/inactive", { replace: true });
+    }
+  }, [currentUser]);
+
+  return { currentUser, ...query };
 };

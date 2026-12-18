@@ -11,8 +11,8 @@ import Sidebar from "../../organisms/Sidebar/Sidebar";
 function PageContainer() {
   const outlet = useOutlet();
   const {
-    data: { data: currentUser } = {},
-    isLoading,
+    currentUser,
+    isPending,
     isSuccess,
     isError,
   } = useCurrentUser();
@@ -32,7 +32,7 @@ function PageContainer() {
         )}
         
         <main className={contentAreaStyle}>
-          {isLoading && (
+          {isPending && (
             <div className={centerStyle}>
               <Spinner color="amcoeurRose" />
             </div>
