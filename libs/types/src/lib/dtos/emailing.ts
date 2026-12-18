@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { Contact } from "../contact.js";
+
 /**
  * Cross-referenced health audit across OVH subscribers, local Contacts, and Unsubscribes.
  */
@@ -231,4 +233,66 @@ export interface SyncJobStatus {
   errors: number;
   failedItems?: SyncFailedItem[];
   error?: string;
+}
+
+export type ContactMailingStatus =
+  | "subscribed_ovh"
+  | "pending_sync"
+  | "unsubscribed";
+
+export type ContactMailingStatusFilter = "all" | ContactMailingStatus;
+
+export interface EnrichedContact extends Contact {
+  mailingStatus: ContactMailingStatus;
+}
+
+export interface ContactMailingStatusCounts {
+  all: number;
+  subscribed_ovh: number;
+  pending_sync: number;
+  unsubscribed: number;
+}
+
+export interface PaginatedContactsResponse {
+  data: EnrichedContact[];
+  counts: ContactMailingStatusCounts;
+  ovhStatusAvailable: boolean;
+  pagination: {
+    total: number;
+    page: number;
+    limit: number;
+    pages: number;
+  };
+}
+
+export const updateContactSchema = z.object({
+  email: z.string().trim().email("Format d'email invalide").optional(),
+  firstName: z.string().trim().optional(),
+  lastName: z.string().trim().optional(),
+  phone: z.string().trim().optional(),
+  zipCode: z.string().trim().optional(),
+  city: z.string().trim().optional(),
+  address: z.string().trim().optional(),
+});
+
+export type UpdateContactRequest = z.input<typeof updateContactSchema>;
+
+export interface ContactImportErrorDetail {
+  row?: number;
+  email?: string;
+  error: string;
+}
+
+export interface ContactImportSummary {
+  imported: number;
+  updated: number;
+  errors: number;
+  blacklistedCount: number;
+  blacklistedEmails: string[];
+  details: ContactImportErrorDetail[];
+}
+
+export interface ContactImportResponse {
+  message: string;
+  summary: ContactImportSummary;
 }

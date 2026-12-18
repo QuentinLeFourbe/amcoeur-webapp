@@ -7,6 +7,7 @@ import {
   exportContacts,
   getContacts,
   importContacts,
+  updateContact,
 } from "../controllers/contact.js";
 import upload from "../middlewares/files.js";
 import { requiresPermission } from "../middlewares/login.js";
@@ -27,6 +28,7 @@ router.post(
   upload.single("file"),
   importContacts,
 );
+router.patch("/:id", requireContactsOrEmailingAccess, updateContact);
 router.delete("/:id", requireContactsOrEmailingAccess, deleteContact);
 
 export default router;

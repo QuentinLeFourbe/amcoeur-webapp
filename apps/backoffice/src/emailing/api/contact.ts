@@ -9,6 +9,7 @@ import {
   BulkRemoveOvhSubscribersRequest,
   BulkRemoveOvhSubscribersResponse,
   ContactImportResponse,
+  ContactMailingStatusFilter,
   MailingListStatsResponse,
   OvhSubscriberFilter,
   PaginatedContactsResponse,
@@ -21,6 +22,7 @@ import {
   SyncJobStatus,
   SyncOptionsInput,
   SyncResponse,
+  UpdateContactRequest,
 } from "../types";
 
 // --- Module Contacts (Base locale) ---
@@ -29,9 +31,10 @@ export const getContacts = async (
   page = 1,
   limit = 20,
   search = "",
+  status: ContactMailingStatusFilter = "all",
 ): Promise<PaginatedContactsResponse> => {
   const response = await axios.get<PaginatedContactsResponse>(`/api/contacts`, {
-    params: { page, limit, search },
+    params: { page, limit, search, status },
     withCredentials: true,
   });
   return response.data;
@@ -43,6 +46,20 @@ export const createContact = async (
   const response = await axios.post<Contact>(`/api/contacts`, contactData, {
     withCredentials: true,
   });
+  return response.data;
+};
+
+export const updateContact = async (
+  id: string,
+  contactData: UpdateContactRequest,
+): Promise<Contact> => {
+  const response = await axios.patch<Contact>(
+    `/api/contacts/${encodeURIComponent(id)}`,
+    contactData,
+    {
+      withCredentials: true,
+    },
+  );
   return response.data;
 };
 

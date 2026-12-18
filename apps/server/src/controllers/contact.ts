@@ -1,9 +1,64 @@
+import type {
+  Contact as ContactType,
+  ContactImportSummary,
+  ContactMailingStatus,
+  ContactMailingStatusCounts,
+  ContactMailingStatusFilter,
+  EnrichedContact,
+  PaginatedContactsResponse,
+} from "@amcoeur/types";
+import { updateContactSchema } from "@amcoeur/types";
 import type { Request, Response } from "express";
 import fs from "fs";
 import Papa from "papaparse";
 import XLSX from "xlsx";
 
 import Contact from "../models/contact.js";
+import Unsubscribe from "../models/unsubscribe.js";
+import { getMailingListSubscribers } from "../services/mailingListService.js";
+
+const normalizeEmail = (email: string): string => email.toLowerCase().trim();
+
+const escapeRegex = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Normalizes query filter parameter for contact mailing status.
+ */
+export const normalizeContactStatusFilter = (
+  raw: unknown,
+): ContactMailingStatusFilter => {
+  if (typeof raw !== "string") {
+    return "all";
+  }
+  const value = raw.trim().toLowerCase();
+  if (
+    value === "subscribed_ovh" ||
+    value === "pending_sync" ||
+    value === "unsubscribed"
+  ) {
+    return value;
+  }
+  return "all";
+};
+
+/**
+ * Computes a local contact's cross-referenced mailing status against Unsubscribes and OVH.
+ */
+export const computeContactMailingStatus = (
+  email: string,
+  ovhSet: Set<string>,
+  unsubscribedSet: Set<string>,
+): ContactMailingStatus => {
+  const normalized = normalizeEmail(email);
+  if (unsubscribedSet.has(normalized)) {
+    return "unsubscribed";
+  }
+  if (ovhSet.has(normalized)) {
+    return "subscribed_ovh";
+  }
+  return "pending_sync";
+};
 
 // Simple email format validation (must contain @ and a domain extension)
 const isValidEmail = (email: string) => {
@@ -132,36 +187,102 @@ export const buildContactUpsertUpdate = (
 };
 
 /**
- * Get all contacts with pagination and search
+ * Get all contacts with pagination, search, mailing status enrichment, and status filtering
  */
 export const getContacts = async (req: Request, res: Response) => {
   try {
-    const page = parseInt(req.query.page as string) || 1;
-    const limit = parseInt(req.query.limit as string) || 20;
-    const search = req.query.search as string;
-    const skip = (page - 1) * limit;
+    const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10) || 1);
+    const rawLimit = parseInt(String(req.query.limit ?? "20"), 10) || 20;
+    const limit = Math.min(100, Math.max(1, rawLimit));
+    const search =
+      typeof req.query.search === "string" ? req.query.search.trim() : "";
+    const statusFilter = normalizeContactStatusFilter(req.query.status);
 
     const query: Record<string, unknown> = {};
     if (search) {
+      const escaped = escapeRegex(search);
       query.$or = [
-        { email: { $regex: search, $options: "i" } },
-        { lastName: { $regex: search, $options: "i" } },
-        { firstName: { $regex: search, $options: "i" } },
+        { email: { $regex: escaped, $options: "i" } },
+        { lastName: { $regex: escaped, $options: "i" } },
+        { firstName: { $regex: escaped, $options: "i" } },
       ];
     }
 
-    const contacts = await Contact.find(query).skip(skip).limit(limit).sort({ createdAt: -1 });
-    const total = await Contact.countDocuments(query);
+    const domain = "amcoeur.org";
+    const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
 
-    return res.status(200).json({
-      data: contacts,
+    let ovhSubscribers: string[] = [];
+    let ovhStatusAvailable = true;
+
+    const [contacts, unsubscribes] = await Promise.all([
+      Contact.find(query).sort({ createdAt: -1 }),
+      Unsubscribe.find().select("email"),
+    ]);
+
+    try {
+      ovhSubscribers = await getMailingListSubscribers(domain, mailingList);
+    } catch (ovhErr) {
+      ovhStatusAvailable = false;
+      res.locals.logger?.warn?.(
+        "Unable to fetch OVH subscribers for contact mailing status enrichment",
+        ovhErr,
+      );
+    }
+
+    const ovhSet = new Set(ovhSubscribers.map(normalizeEmail));
+    const unsubscribedSet = new Set(
+      unsubscribes.map((u) => normalizeEmail(u.email)),
+    );
+
+    const counts: ContactMailingStatusCounts = {
+      all: 0,
+      subscribed_ovh: 0,
+      pending_sync: 0,
+      unsubscribed: 0,
+    };
+
+    const enriched: EnrichedContact[] = contacts.map((doc) => {
+      const plain =
+        typeof (doc as { toObject?: () => ContactType }).toObject === "function"
+          ? (doc as { toObject: () => ContactType }).toObject()
+          : (doc as unknown as ContactType);
+      const mailingStatus = computeContactMailingStatus(
+        plain.email,
+        ovhSet,
+        unsubscribedSet,
+      );
+      counts.all++;
+      counts[mailingStatus]++;
+      return {
+        ...plain,
+        mailingStatus,
+      };
+    });
+
+    const filtered =
+      statusFilter === "all"
+        ? enriched
+        : enriched.filter((contact) => contact.mailingStatus === statusFilter);
+
+    const total = filtered.length;
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, pages);
+    const start = (safePage - 1) * limit;
+    const pageItems = filtered.slice(start, start + limit);
+
+    const responseBody: PaginatedContactsResponse = {
+      data: pageItems,
+      counts,
+      ovhStatusAvailable,
       pagination: {
         total,
-        page,
+        page: safePage,
         limit,
-        pages: Math.ceil(total / limit),
+        pages,
       },
-    });
+    };
+
+    return res.status(200).json(responseBody);
   } catch (err) {
     res.locals.logger.error(err);
     return res.status(500).send("Erreur lors de la récupération des contacts");
@@ -203,6 +324,69 @@ export const createContact = async (req: Request, res: Response) => {
   } catch (err) {
     res.locals.logger.error(err);
     return res.status(500).send("Erreur lors de la création du contact");
+  }
+};
+
+/**
+ * Update an existing local contact (with Zod validation and normalized email uniqueness check)
+ */
+export const updateContact = async (req: Request, res: Response) => {
+  try {
+    const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const id = typeof rawId === "string" ? rawId.trim() : "";
+    if (!id) {
+      return res.status(400).send("Identifiant de contact manquant");
+    }
+
+    const parsed = updateContactSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        message: parsed.error.issues[0]?.message || "Données de contact invalides",
+      });
+    }
+
+    const existingContact = await Contact.findById(id);
+    if (!existingContact) {
+      return res.status(404).send("Contact introuvable");
+    }
+
+    const updatePayload: Record<string, string> = {};
+    const { email, firstName, lastName, phone, zipCode, city, address } = parsed.data;
+
+    if (email !== undefined) {
+      const normalizedEmail = normalizeEmail(email);
+      if (!isValidEmail(normalizedEmail)) {
+        return res
+          .status(400)
+          .send("Le format de l'email est invalide (ex: exemple@domaine.com)");
+      }
+      const duplicate = await Contact.findOne({
+        email: normalizedEmail,
+        _id: { $ne: id },
+      });
+      if (duplicate) {
+        return res.status(409).send("Un contact avec cet email existe déjà");
+      }
+      updatePayload.email = normalizedEmail;
+    }
+
+    if (firstName !== undefined) updatePayload.firstName = firstName;
+    if (lastName !== undefined) updatePayload.lastName = lastName;
+    if (phone !== undefined) updatePayload.phone = phone;
+    if (zipCode !== undefined) updatePayload.zipCode = zipCode;
+    if (city !== undefined) updatePayload.city = city;
+    if (address !== undefined) updatePayload.address = address;
+
+    const updated = await Contact.findByIdAndUpdate(
+      id,
+      { $set: updatePayload },
+      { new: true },
+    );
+
+    return res.status(200).json(updated);
+  } catch (err) {
+    res.locals.logger.error(err);
+    return res.status(500).send("Erreur lors de la mise à jour du contact");
   }
 };
 
@@ -286,7 +470,20 @@ export const importContacts = async (req: Request, res: Response) => {
       }
     }
 
-    const summary = { imported: 0, updated: 0, errors: 0, details: [] as { row?: number; email?: string; error: string }[] };
+    const unsubscribes = await Unsubscribe.find().select("email");
+    const unsubscribedSet = new Set(
+      unsubscribes.map((u) => normalizeEmail(u.email)),
+    );
+    const blacklistedEmailsSet = new Set<string>();
+
+    const summary: ContactImportSummary = {
+      imported: 0,
+      updated: 0,
+      errors: 0,
+      blacklistedCount: 0,
+      blacklistedEmails: [],
+      details: [],
+    };
     let rowNumber = 1; // Row 1 is the header row
 
     for (const row of data) {
@@ -327,6 +524,10 @@ export const importContacts = async (req: Request, res: Response) => {
         } else {
           summary.imported++;
         }
+
+        if (unsubscribedSet.has(normalizedEmail)) {
+          blacklistedEmailsSet.add(normalizedEmail);
+        }
       } catch (err: unknown) {
         const error = err as Error;
         res.locals.logger.error(`Erreur lors du traitement d'une ligne d'import:`, { row, error });
@@ -338,6 +539,12 @@ export const importContacts = async (req: Request, res: Response) => {
         });
       }
     }
+
+    const sortedBlacklisted = Array.from(blacklistedEmailsSet).sort((a, b) =>
+      a.localeCompare(b),
+    );
+    summary.blacklistedCount = sortedBlacklisted.length;
+    summary.blacklistedEmails = sortedBlacklisted.slice(0, 50);
 
     // On ne renvoie que les 50 premières erreurs pour ne pas saturer la réponse
     if (summary.details.length > 50) {
