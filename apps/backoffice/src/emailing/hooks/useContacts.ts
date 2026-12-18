@@ -8,6 +8,7 @@ import {
   bulkRemoveOvhSubscribers,
   createContact,
   deleteContact,
+  getCampaigns,
   getContacts,
   getMailingListStats,
   getOvhSubscribers,
@@ -30,6 +31,7 @@ import {
   ContactMailingStatusFilter,
   OvhSubscriberFilter,
   RepatriateOvhSubscribersRequest,
+  SendCampaignResponse,
   SyncOptionsInput,
   UpdateContactRequest,
 } from "../types";
@@ -286,11 +288,28 @@ export const useRemoveSubscriber = () => {
   });
 };
 
-export const useSendEmailCampaign = (options?: { onSuccess?: () => void }) => {
+export const useGetCampaigns = (page = 1, limit = 10) => {
+  return useQuery({
+    queryKey: ["campaigns", page, limit],
+    queryFn: () => getCampaigns(page, limit),
+  });
+};
+
+export const useSendEmailCampaign = (options?: {
+  onSuccess?: (data: SendCampaignResponse) => void;
+  onError?: (error: unknown) => void;
+}) => {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (campaign: EmailCampaignDto) => sendEmailCampaign(campaign),
-    onSuccess: () => {
-      options?.onSuccess?.();
+    onSuccess: (data) => {
+      options?.onSuccess?.(data);
+    },
+    onError: (error) => {
+      options?.onError?.(error);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["campaigns"] });
     },
   });
 };

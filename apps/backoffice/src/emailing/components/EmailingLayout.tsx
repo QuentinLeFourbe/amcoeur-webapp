@@ -2,6 +2,7 @@ import { UserRole } from "@amcoeur/types";
 import {
   Clock,
   Edit3,
+  History,
   LayoutDashboard,
   Mail,
   RefreshCw,
@@ -113,6 +114,13 @@ export function EmailingLayout() {
           ? statsData.db.unsubscribesCount
           : undefined,
       badgeTone: hasRgpdAlert ? "alert" : "default",
+      visible: hasEmailingAccess,
+    },
+    {
+      id: "campaigns",
+      to: "/emailing/campagnes",
+      label: t("emailing.tabs.campaigns"),
+      icon: <History size={17} />,
       visible: hasEmailingAccess,
     },
   ];

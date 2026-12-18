@@ -1,0 +1,145 @@
+import { EmailBlockType, ImageAspectRatio } from "@amcoeur/types";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import {
+  CAMPAIGN_DRAFT_STORAGE_KEY,
+  campaignSnapshotsToFormBlocks,
+  clearCampaignDraft,
+  hasMeaningfulDraftContent,
+  loadCampaignDraft,
+  saveCampaignDraft,
+  serializeCampaignDraft,
+} from "../campaignDraft";
+
+describe("campaignDraft utils", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("does not persist an empty composer", () => {
+    const saved = saveCampaignDraft({
+      subject: "",
+      blocks: [{ type: EmailBlockType.TITLE, content: "" }],
+    });
+
+    expect(saved).toBeNull();
+    expect(window.localStorage.getItem(CAMPAIGN_DRAFT_STORAGE_KEY)).toBeNull();
+    expect(
+      hasMeaningfulDraftContent({
+        subject: "",
+        blocks: [{ type: EmailBlockType.TITLE, content: "  " }],
+      }),
+    ).toBe(false);
+  });
+
+  it("saves and reloads subject, target and text/title blocks", () => {
+    saveCampaignDraft({
+      subject: "Newsletter",
+      targetEmail: "test@example.com",
+      blocks: [
+        { type: EmailBlockType.TITLE, content: "Titre" },
+        { type: EmailBlockType.TEXT, content: "Corps" },
+      ],
+    });
+
+    const draft = loadCampaignDraft();
+    expect(draft).toMatchObject({
+      subject: "Newsletter",
+      targetEmail: "test@example.com",
+      hadLocalImages: false,
+      blocks: [
+        { type: EmailBlockType.TITLE, content: "Titre" },
+        { type: EmailBlockType.TEXT, content: "Corps" },
+      ],
+    });
+  });
+
+  it("strips blob URLs and File blobs but flags local images", () => {
+    const file = new File(["x"], "photo.jpg", { type: "image/jpeg" });
+    const draft = serializeCampaignDraft({
+      subject: "Photos",
+      blocks: [
+        {
+          type: EmailBlockType.IMAGE,
+          images: [
+            {
+              url: "blob:http://localhost/preview",
+              file,
+              aspectRatio: ImageAspectRatio.AUTO,
+              maxHeight: 250,
+              caption: "Chat",
+            },
+            {
+              url: "https://api.amcoeur.org/images/a.jpg",
+              aspectRatio: ImageAspectRatio.AUTO,
+              maxHeight: 300,
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(draft.hadLocalImages).toBe(true);
+    expect(JSON.stringify(draft)).not.toContain("blob:");
+    expect(draft.blocks[0]).toEqual({
+      type: EmailBlockType.IMAGE,
+      images: [
+        { aspectRatio: ImageAspectRatio.AUTO, maxHeight: 250, caption: "Chat" },
+        {
+          url: "https://api.amcoeur.org/images/a.jpg",
+          aspectRatio: ImageAspectRatio.AUTO,
+          maxHeight: 300,
+        },
+      ],
+    });
+  });
+
+  it("ignores and cleans up corrupted drafts", () => {
+    window.localStorage.setItem(CAMPAIGN_DRAFT_STORAGE_KEY, "{not-json");
+
+    expect(loadCampaignDraft()).toBeNull();
+    expect(window.localStorage.getItem(CAMPAIGN_DRAFT_STORAGE_KEY)).toBeNull();
+  });
+
+  it("clears the draft", () => {
+    saveCampaignDraft({
+      subject: "To discard",
+      blocks: [{ type: EmailBlockType.TITLE, content: "x" }],
+    });
+    clearCampaignDraft();
+
+    expect(loadCampaignDraft()).toBeNull();
+  });
+
+  it("rebuilds form blocks with sane image defaults", () => {
+    const blocks = campaignSnapshotsToFormBlocks([
+      {
+        type: EmailBlockType.IMAGE,
+        images: [{ url: "blob:http://localhost/x" }, { url: "https://a/b.jpg" }],
+      },
+    ]);
+
+    expect(blocks).toEqual([
+      {
+        type: EmailBlockType.IMAGE,
+        images: [
+          {
+            url: undefined,
+            aspectRatio: ImageAspectRatio.AUTO,
+            maxHeight: 300,
+            caption: "",
+          },
+          {
+            url: "https://a/b.jpg",
+            aspectRatio: ImageAspectRatio.AUTO,
+            maxHeight: 300,
+            caption: "",
+          },
+        ],
+      },
+    ]);
+    expect(campaignSnapshotsToFormBlocks([])).toEqual([
+      { type: EmailBlockType.TITLE, content: "" },
+    ]);
+  });
+});

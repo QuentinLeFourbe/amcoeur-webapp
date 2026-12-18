@@ -12,6 +12,7 @@ import {
   ContactMailingStatusFilter,
   MailingListStatsResponse,
   OvhSubscriberFilter,
+  PaginatedCampaignsResponse,
   PaginatedContactsResponse,
   PaginatedOvhSubscribersResponse,
   PaginatedUnsubscribesResponse,
@@ -19,6 +20,7 @@ import {
   RemoveUnsubscribeResponse,
   RepatriateOvhSubscribersRequest,
   RepatriateOvhSubscribersResponse,
+  SendCampaignResponse,
   SyncJobStatus,
   SyncOptionsInput,
   SyncResponse,
@@ -301,27 +303,44 @@ export const exportOVHList = async (options?: {
   downloadFile(response.data, `liste_ovh${suffix}.csv`);
 };
 
+export const getCampaigns = async (
+  page = 1,
+  limit = 10,
+): Promise<PaginatedCampaignsResponse> => {
+  const response = await axios.get<PaginatedCampaignsResponse>(
+    `/api/emailing/campaigns`,
+    {
+      params: { page, limit },
+      withCredentials: true,
+    },
+  );
+  return response.data;
+};
+
 /**
- * Envoie une campagne d'emailing avec ses blocs et ses images
+ * Sends an email campaign with its blocks and uploaded image files.
  */
 export const sendEmailCampaign = async (
   campaign: EmailCampaignDto,
-): Promise<{ message: string; target: string }> => {
+): Promise<SendCampaignResponse> => {
   const formData = new FormData();
 
-  // On sépare les fichiers bruts pour l'upload Multer
-  campaign.blocks.forEach((block) => {
+  // Extract raw File objects for Multer upload and record the exact image slot of each file
+  // ("<blockIndex>.<imageIndex>") so the server never mixes uploaded and reused images.
+  const fileSlots: string[] = [];
+  campaign.blocks.forEach((block, blockIndex) => {
     if (block.type === "IMAGE") {
-      block.images.forEach((img) => {
+      block.images.forEach((img, imageIndex) => {
         if (img.file) {
           formData.append("files", img.file);
+          fileSlots.push(`${blockIndex}.${imageIndex}`);
         }
       });
     }
   });
+  formData.append("fileSlots", JSON.stringify(fileSlots));
 
-  // On envoie le reste de la campagne en JSON stringifié
-  // On nettoie les fichiers du JSON pour ne pas surcharger la requête
+  // Serialize campaign payload without File blobs
   const cleanedCampaign = {
     ...campaign,
     blocks: campaign.blocks.map((block) => {
@@ -342,7 +361,7 @@ export const sendEmailCampaign = async (
 
   formData.append("campaign", JSON.stringify(cleanedCampaign));
 
-  const response = await axios.post<{ message: string; target: string }>(
+  const response = await axios.post<SendCampaignResponse>(
     `/api/emailing/send-campaign`,
     formData,
     {
