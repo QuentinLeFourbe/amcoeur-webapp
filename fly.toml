@@ -36,12 +36,6 @@ primary_region = "cdg"
     timeout = "5s"
     path = "/health"
 
-# Volume retained temporarily during Tigris S3 migration (AMC-23).
-# Follow docs/runbooks/tigris-s3-migration.md before removing [mounts].
-[mounts]
-  source="images"
-  destination="/app/apps/server/uploads"
-
 [metrics]
   port = 3000
   path = "/stats/metrics"
