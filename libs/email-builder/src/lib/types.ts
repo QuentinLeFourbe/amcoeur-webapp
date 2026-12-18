@@ -23,6 +23,8 @@ export interface TextBlock {
   markdown: string;
 }
 
+export type ImageDisplaySizePreset = 'full' | 'medium' | 'small' | 'custom';
+
 /**
  * Represents an image block that can contain up to 3 images.
  */
@@ -37,7 +39,9 @@ export interface ImageBlock {
     url: string;
     /** Optional alternative text for accessibility */
     alt?: string;
-    /** Optional maximum height of the image in pixels */
+    /** Display size preset for the image */
+    displaySize?: ImageDisplaySizePreset;
+    /** Optional maximum height of the image in pixels (used in custom mode or legacy snapshots) */
     maxHeight?: number;
     /** Optional caption text displayed below the image */
     caption?: string;

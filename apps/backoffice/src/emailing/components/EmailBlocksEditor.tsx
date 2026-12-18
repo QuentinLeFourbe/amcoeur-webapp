@@ -4,6 +4,7 @@ import {
   EmailCampaignDto,
   EmailImageBlock,
   ImageAspectRatio,
+  ImageDisplaySize,
 } from "@amcoeur/types";
 import { AlignLeft, Image as ImageIcon, Type } from "lucide-react";
 import { useEffect, useRef } from "react";
@@ -14,6 +15,7 @@ import {
   UseFormRegister,
   UseFormSetValue,
 } from "react-hook-form";
+import { useTranslation } from "react-i18next";
 
 import { css } from "../../../styled-system/css";
 import FormCodeArea from "../../global/components/molecules/Form/FormCodeArea";
@@ -28,11 +30,32 @@ interface EmailBlocksEditorProps {
   blocks: EmailBlock[];
 }
 
+const DEFAULT_CUSTOM_MAX_HEIGHT = 300;
+
 const createDefaultImageSlot = (): EmailImageBlock["images"][number] => ({
   aspectRatio: ImageAspectRatio.AUTO,
-  maxHeight: 300,
+  displaySize: ImageDisplaySize.FULL,
   caption: "",
 });
+
+const resolveSlotDisplaySize = (
+  img: EmailImageBlock["images"][number],
+): ImageDisplaySize =>
+  img.displaySize ??
+  (typeof img.maxHeight === "number"
+    ? ImageDisplaySize.CUSTOM
+    : ImageDisplaySize.FULL);
+
+const parseOptionalPositiveNumber = (val: unknown): number | undefined => {
+  if (typeof val === "number") {
+    return Number.isNaN(val) ? undefined : val;
+  }
+  if (typeof val === "string" && val.trim() !== "") {
+    const parsed = Number(val);
+    return Number.isNaN(parsed) ? undefined : parsed;
+  }
+  return undefined;
+};
 
 /**
  * Component for managing the list of blocks in an email campaign.
@@ -44,6 +67,7 @@ export const EmailBlocksEditor = ({
   setValue,
   blocks,
 }: EmailBlocksEditorProps) => {
+  const { t } = useTranslation();
   const { fields, append, remove, move } = useFieldArray({
     control,
     name: "blocks",
@@ -107,6 +131,37 @@ export const EmailBlocksEditor = ({
     }
   };
 
+  const handleDisplaySizeChange = (
+    blockIndex: number,
+    imgIndex: number,
+    nextSize: ImageDisplaySize,
+  ) => {
+    const block = blocks[blockIndex];
+    const currentMaxHeight =
+      block?.type === EmailBlockType.IMAGE
+        ? block.images[imgIndex]?.maxHeight
+        : undefined;
+
+    setValue(`blocks.${blockIndex}.images.${imgIndex}.displaySize`, nextSize, {
+      shouldDirty: true,
+    });
+
+    if (nextSize === ImageDisplaySize.CUSTOM) {
+      if (typeof currentMaxHeight !== "number" || currentMaxHeight <= 0) {
+        setValue(
+          `blocks.${blockIndex}.images.${imgIndex}.maxHeight`,
+          DEFAULT_CUSTOM_MAX_HEIGHT,
+          { shouldDirty: true },
+        );
+      }
+      return;
+    }
+
+    setValue(`blocks.${blockIndex}.images.${imgIndex}.maxHeight`, undefined, {
+      shouldDirty: true,
+    });
+  };
+
   const handleRemoveBlock = (index: number) => {
     const block = blocks[index];
     if (block?.type === EmailBlockType.IMAGE) {
@@ -114,6 +169,25 @@ export const EmailBlocksEditor = ({
     }
     remove(index);
   };
+
+  const sizeOptions = [
+    {
+      label: t("emailing.composer.imageBlock.sizes.full"),
+      value: ImageDisplaySize.FULL,
+    },
+    {
+      label: t("emailing.composer.imageBlock.sizes.medium"),
+      value: ImageDisplaySize.MEDIUM,
+    },
+    {
+      label: t("emailing.composer.imageBlock.sizes.small"),
+      value: ImageDisplaySize.SMALL,
+    },
+    {
+      label: t("emailing.composer.imageBlock.sizes.custom"),
+      value: ImageDisplaySize.CUSTOM,
+    },
+  ];
 
   return (
     <>
@@ -179,59 +253,68 @@ export const EmailBlocksEditor = ({
                       gap: "1.5rem",
                     })}
                   >
-                    {block.images.map((_, imgIndex: number) => (
-                      <div key={imgIndex} className={imageEditCardStyle}>
-                        <Controller
-                          control={control}
-                          name={`blocks.${index}.images.${imgIndex}.file`}
-                          render={({ field: { onChange } }) => (
-                            <FormInput
-                              type="file"
-                              accept="image/*"
-                              onChange={(e) =>
-                                handleImageChange(
-                                  e.target.files?.[0],
-                                  index,
-                                  imgIndex,
-                                  onChange,
-                                )
-                              }
-                            >
-                              Image {imgIndex + 1}
-                            </FormInput>
-                          )}
-                        />
-                        <div
-                          className={css({
-                            display: "flex",
-                            gap: "1rem",
-                            alignItems: "flex-end",
-                          })}
-                        >
-                          <div className={css({ flex: 1 })}>
+                    {block.images.map((img, imgIndex: number) => {
+                      const currentSize = resolveSlotDisplaySize(img);
+
+                      return (
+                        <div key={imgIndex} className={imageEditCardStyle}>
+                          <Controller
+                            control={control}
+                            name={`blocks.${index}.images.${imgIndex}.file`}
+                            render={({ field: { onChange } }) => (
+                              <FormInput
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) =>
+                                  handleImageChange(
+                                    e.target.files?.[0],
+                                    index,
+                                    imgIndex,
+                                    onChange,
+                                  )
+                                }
+                              >
+                                Image {imgIndex + 1}
+                              </FormInput>
+                            )}
+                          />
+                          <FormSelect
+                            options={sizeOptions}
+                            value={currentSize}
+                            onChange={(val) =>
+                              handleDisplaySizeChange(
+                                index,
+                                imgIndex,
+                                val as ImageDisplaySize,
+                              )
+                            }
+                          >
+                            {t("emailing.composer.imageBlock.sizeLabel")}
+                          </FormSelect>
+                          {currentSize === ImageDisplaySize.CUSTOM && (
                             <FormInput
                               type="number"
                               register={register(
                                 `blocks.${index}.images.${imgIndex}.maxHeight`,
-                                { valueAsNumber: true },
+                                { setValueAs: parseOptionalPositiveNumber },
                               )}
                               width="small"
                             >
-                              H. Max
+                              {t("emailing.composer.imageBlock.maxHeightLabel")}
                             </FormInput>
-                          </div>
-                        </div>
-                        <FormInput
-                          register={register(
-                            `blocks.${index}.images.${imgIndex}.caption`,
                           )}
-                          placeholder="Légende de la photo..."
-                          width="medium"
-                        >
-                          Légende
-                        </FormInput>
-                      </div>
-                    ))}
+                          <FormInput
+                            register={register(
+                              `blocks.${index}.images.${imgIndex}.caption`,
+                            )}
+                            placeholder="Légende de la photo..."
+                            width="medium"
+                          >
+                            Légende
+                          </FormInput>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}

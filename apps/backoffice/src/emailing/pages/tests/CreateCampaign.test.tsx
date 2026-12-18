@@ -1,6 +1,6 @@
 import "../../../i18n";
 
-import { EmailBlockType } from "@amcoeur/types";
+import { EmailBlockType, ImageDisplaySize } from "@amcoeur/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -112,6 +112,11 @@ describe("CreateCampaign", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^Images$/i }));
 
+    expect(screen.getByText("Affiche (pleine largeur)")).toBeTruthy();
+    expect(
+      container.querySelector('input[name="blocks.1.images.0.maxHeight"]'),
+    ).toBeNull();
+
     const fileInputs = container.querySelectorAll<HTMLInputElement>(
       'input[type="file"]',
     );
@@ -155,6 +160,73 @@ describe("CreateCampaign", () => {
         expect.objectContaining({
           url: "blob:http://localhost/mock-2",
           file: secondFile,
+          displaySize: ImageDisplaySize.FULL,
+        }),
+      ],
+    });
+  });
+
+  it("switches display size presets and submits custom maxHeight when selected", async () => {
+    const { container } = renderComposer();
+
+    fireEvent.change(
+      container.querySelector<HTMLInputElement>('input[name="subject"]')!,
+      { target: { value: "Loto Amcoeur" } },
+    );
+    fireEvent.change(
+      container.querySelector<HTMLInputElement>('input[name="blocks.0.content"]')!,
+      { target: { value: "Grand Loto" } },
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^Images$/i }));
+
+    // Switch from default full-width poster preset to Custom
+    fireEvent.click(
+      screen.getByRole("button", { name: /Affiche \(pleine largeur\)/i }),
+    );
+    fireEvent.click(screen.getByText("Personnalisée"));
+
+    const maxHeightInput = container.querySelector<HTMLInputElement>(
+      'input[name="blocks.1.images.0.maxHeight"]',
+    );
+    expect(maxHeightInput).not.toBeNull();
+    expect(maxHeightInput!.value).toBe("300");
+
+    fireEvent.change(maxHeightInput!, { target: { value: "450" } });
+
+    // Verify switching to Petite hides the custom input, then switch back to Custom
+    fireEvent.click(screen.getByRole("button", { name: /Personnalisée/i }));
+    fireEvent.click(screen.getByText("Petite (200 px)"));
+    expect(
+      container.querySelector('input[name="blocks.1.images.0.maxHeight"]'),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Petite \(200 px\)/i }));
+    fireEvent.click(screen.getByText("Personnalisée"));
+    const restoredMaxHeightInput = container.querySelector<HTMLInputElement>(
+      'input[name="blocks.1.images.0.maxHeight"]',
+    );
+    expect(restoredMaxHeightInput).not.toBeNull();
+    fireEvent.change(restoredMaxHeightInput!, { target: { value: "450" } });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Diffuser la campagne/i }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Diffuser à tous les abonnés/i }),
+    );
+
+    await waitFor(() => {
+      expect(contactApi.sendEmailCampaign).toHaveBeenCalledTimes(1);
+    });
+
+    const sentDto = vi.mocked(contactApi.sendEmailCampaign).mock.calls[0][0];
+    expect(sentDto.blocks[1]).toMatchObject({
+      type: EmailBlockType.IMAGE,
+      images: [
+        expect.objectContaining({
+          displaySize: ImageDisplaySize.CUSTOM,
+          maxHeight: 450,
         }),
       ],
     });

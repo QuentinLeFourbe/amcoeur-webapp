@@ -350,6 +350,7 @@ export const sendEmailCampaign = async (
           images: block.images.map((img) => ({
             url: img.url,
             caption: img.caption,
+            displaySize: img.displaySize,
             maxHeight: img.maxHeight,
             aspectRatio: img.aspectRatio,
           })),

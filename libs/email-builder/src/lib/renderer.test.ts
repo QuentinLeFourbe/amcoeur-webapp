@@ -33,4 +33,71 @@ describe("email-builder renderer", () => {
     expect(text).toContain("Bienvenue chez Amcoeur.");
     expect(text).toContain("https://amcoeur.org/unsubscribe");
   });
+
+  it("renders Outlook-safe full-width posters and height-clamped presets", async () => {
+    const html = await renderEmailHtml(
+      {
+        subject: "Affiche Loto",
+        blocks: [
+          {
+            type: "image",
+            layout: "single",
+            images: [
+              {
+                url: "https://cdn.example.com/loto-a4.jpg",
+                displaySize: "full",
+                alt: "Affiche Loto",
+              },
+            ],
+          },
+          {
+            type: "image",
+            layout: "duo",
+            images: [
+              {
+                url: "https://cdn.example.com/medium.jpg",
+                displaySize: "medium",
+              },
+              {
+                url: "https://cdn.example.com/small.jpg",
+                displaySize: "small",
+              },
+            ],
+          },
+          {
+            type: "image",
+            layout: "single",
+            images: [
+              {
+                url: "https://cdn.example.com/custom.jpg",
+                displaySize: "custom",
+                maxHeight: 420,
+              },
+            ],
+          },
+          {
+            type: "image",
+            layout: "single",
+            images: [
+              {
+                url: "https://cdn.example.com/legacy.jpg",
+                maxHeight: 280,
+              },
+            ],
+          },
+        ],
+      },
+      "https://api.amcoeur.org",
+    );
+
+    expect(html).toContain('src="https://cdn.example.com/loto-a4.jpg"');
+    expect(html).toContain('width="536"');
+    expect(html).toMatch(/width:\s*100%/);
+    expect(html).toContain("max-height:350px");
+    expect(html).toContain("max-height:200px");
+    expect(html).toContain("max-height:420px");
+    expect(html).toContain("max-height:280px");
+    // Full-width single image should not emit a height attribute or height:300
+    expect(html).not.toContain('height="300"');
+  });
 });
