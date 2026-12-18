@@ -1,39 +1,33 @@
 import type { PageDataServer } from "@amcoeur/types";
-import fs from "fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { deleteStoredImage } from "../../services/storageService.js";
 import {
   deleteOldImages,
   deletePageImages,
   deleteUploadedImage,
 } from "../files.js";
 
-vi.mock("fs", async (importOriginal) => {
-  const mod = await importOriginal<typeof import("fs")>();
-  return {
-    ...mod,
-    default: { ...mod, existsSync: vi.fn(() => true), unlinkSync: vi.fn() },
-  };
-});
+vi.mock("../../services/storageService.js", () => ({
+  deleteStoredImage: vi.fn(async () => undefined),
+}));
 
 describe("delete uploaded image", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it("should throw an error if no imageUrl is provided", async () => {
     const imageUrl = "";
     await expect(deleteUploadedImage(imageUrl)).rejects.toThrowError(
       "Missing param imageUrl",
     );
   });
-  it("should not call fs.unlinkSync and resolve if the image is not found in the upload folder", async () => {
-    const imageUrl = "anImageUrl.jpg";
-    vi.mocked(fs.existsSync).mockReturnValueOnce(false);
+
+  it("should delegate deletion to deleteStoredImage", async () => {
+    const imageUrl = "/api/images/anImageUrl.jpg";
     await deleteUploadedImage(imageUrl);
-    expect(fs.unlinkSync).not.toHaveBeenCalled();
-  });
-  it("should call fs.unlinkSync if the image is found in the upload folder", async () => {
-    const imageUrl = "anImageUrl.jpg";
-    vi.mocked(fs.existsSync).mockReturnValueOnce(true);
-    await deleteUploadedImage(imageUrl);
-    expect(fs.unlinkSync).toHaveBeenCalled();
+    expect(deleteStoredImage).toHaveBeenCalledWith(imageUrl);
   });
 });
 
@@ -48,14 +42,15 @@ describe("delete page' images", () => {
     vi.clearAllMocks();
   });
 
-  it("should not call the unlinkSync if the page contains no components with images", () => {
-    deletePageImages(page);
+  it("should not call deleteStoredImage if the page contains no components with images", async () => {
+    page.components = [];
+    await deletePageImages(page);
     page.components = [{ type: "TextArea", content: "My content" }];
-    deletePageImages(page);
-    expect(fs.unlinkSync).not.toHaveBeenCalled();
+    await deletePageImages(page);
+    expect(deleteStoredImage).not.toHaveBeenCalled();
   });
 
-  it("should call the unlinkSync method for a number of time equal to the number of components with an image", async () => {
+  it("should call deleteStoredImage for each component with an image", async () => {
     page.components = [
       { type: "TextArea", content: "My content" },
       {
@@ -65,8 +60,10 @@ describe("delete page' images", () => {
       },
       { type: "Image", imageUrl: "anotherimageUrl.png" },
     ];
-    deletePageImages(page);
-    expect(fs.unlinkSync).toHaveBeenCalledTimes(2);
+    await deletePageImages(page);
+    expect(deleteStoredImage).toHaveBeenCalledTimes(2);
+    expect(deleteStoredImage).toHaveBeenCalledWith("anImageUrl.jpg");
+    expect(deleteStoredImage).toHaveBeenCalledWith("anotherimageUrl.png");
   });
 });
 
@@ -86,11 +83,12 @@ describe("delete old images", () => {
     vi.clearAllMocks();
   });
 
-  it("should do return nothing of either the oldPage is undefined or the newpage is undefined", () => {
-    expect(deleteOldImages(undefined, undefined)).toBeUndefined();
+  it("should do nothing if either oldPage or newPage is undefined", async () => {
+    await deleteOldImages(undefined, undefined);
+    expect(deleteStoredImage).not.toHaveBeenCalled();
   });
 
-  it("should not call the unlinkSync method if all images' urls match between the old and new page", () => {
+  it("should not delete images when all image URLs still exist in newPage", async () => {
     newPage.components = [
       { type: "TitleBanner", imageUrl: "titleImage" },
       { type: "Image", imageUrl: "imageUrl" },
@@ -100,12 +98,11 @@ describe("delete old images", () => {
       { type: "TitleBanner", imageUrl: "titleImage" },
       { type: "Image", imageUrl: "imageUrl" },
     ];
-    deleteOldImages(oldPage, newPage);
-    expect(fs.unlinkSync).not.toHaveBeenCalled();
+    await deleteOldImages(oldPage, newPage);
+    expect(deleteStoredImage).not.toHaveBeenCalled();
   });
 
-  it("should call the unlinkSync method times the number of matching imageUrl in the components", () => {
-
+  it("should delete images that are no longer referenced in newPage", async () => {
     newPage.components = [
       { type: "TitleBanner", imageUrl: "titleImage" },
       { type: "Image", imageUrl: "imageUrl" },
@@ -117,8 +114,9 @@ describe("delete old images", () => {
       { type: "Image", imageUrl: "anOtherUrl" },
       { type: "Image", imageUrl: "totoImage" },
     ];
-    deleteOldImages(oldPage, newPage);
-    expect(fs.unlinkSync).toHaveBeenCalledTimes(2);
-  })
-
+    await deleteOldImages(oldPage, newPage);
+    expect(deleteStoredImage).toHaveBeenCalledTimes(2);
+    expect(deleteStoredImage).toHaveBeenCalledWith("anOtherUrl");
+    expect(deleteStoredImage).toHaveBeenCalledWith("totoImage");
+  });
 });

@@ -1,8 +1,5 @@
 import { EmailBlockType } from "@amcoeur/types";
 import type { Request, Response } from "express";
-import fs from "fs";
-import os from "os";
-import path from "path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Campaign from "../../models/campaign.js";
@@ -13,6 +10,7 @@ import * as imageProcessingService from "../../services/imageProcessingService.j
 import * as jobService from "../../services/jobService.js";
 import * as mailingListService from "../../services/mailingListService.js";
 import * as mailService from "../../services/mailService.js";
+import * as storageService from "../../services/storageService.js";
 import {
   addOvhSubscriber,
   addUnsubscribe,
@@ -103,6 +101,14 @@ vi.mock("../../services/emailGeneratorService.js", () => ({
 
 vi.mock("../../services/imageProcessingService.js", () => ({
   processEmailImage: vi.fn(),
+}));
+
+vi.mock("../../services/storageService.js", () => ({
+  buildEmailAssetBaseUrl: vi.fn(() => "https://api.amcoeur.org"),
+  deleteStoredImage: vi.fn().mockResolvedValue(undefined),
+  ensurePublicAssetUploaded: vi.fn().mockResolvedValue(true),
+  getPublicImageBaseUrl: vi.fn(() => null),
+  isS3StorageEnabled: vi.fn(() => false),
 }));
 
 vi.mock("../../utils/logger.js", () => ({
@@ -1228,6 +1234,15 @@ describe("emailing controller", () => {
       process.env.NEWSLETTER_TARGET_EMAIL = "amcoeur@amcoeur.org";
       process.env.API_URL = "https://api.amcoeur.org";
       process.env.CONTACT_EMAIL = "contact@amcoeur.org";
+      vi.mocked(storageService.buildEmailAssetBaseUrl).mockReturnValue(
+        "https://api.amcoeur.org",
+      );
+      vi.mocked(storageService.getPublicImageBaseUrl).mockReturnValue(null);
+      vi.mocked(storageService.isS3StorageEnabled).mockReturnValue(false);
+      vi.mocked(storageService.deleteStoredImage).mockResolvedValue(undefined);
+      vi.mocked(storageService.ensurePublicAssetUploaded).mockResolvedValue(
+        true,
+      );
       vi.mocked(emailGeneratorService.generateEmailHtml).mockResolvedValue(
         "<html><body>Newsletter</body></html>",
       );
@@ -1237,13 +1252,17 @@ describe("emailing controller", () => {
       vi.mocked(mailService.sendEmail).mockResolvedValue(undefined);
     });
 
-    it("returns 400 for malformed JSON and cleans up uploaded temp files", async () => {
-      const tmpFile = path.join(os.tmpdir(), `amcoeur-test-json-${Date.now()}.jpg`);
-      fs.writeFileSync(tmpFile, "fake-image");
+    const buildMemoryImageFile = (name = "photo.jpg") =>
+      ({
+        originalname: name,
+        buffer: Buffer.from("fake-image"),
+        mimetype: "image/jpeg",
+      }) as Express.Multer.File;
 
+    it("returns 400 for malformed JSON without sending email", async () => {
       const req = {
         body: { campaign: "{invalid-json" },
-        files: [{ path: tmpFile } as Express.Multer.File],
+        files: [buildMemoryImageFile()],
       } as unknown as Request;
       const res = createMockResponse();
 
@@ -1251,13 +1270,9 @@ describe("emailing controller", () => {
 
       expect(res.status).toHaveBeenCalledWith(400);
       expect(mailService.sendEmail).not.toHaveBeenCalled();
-      expect(fs.existsSync(tmpFile)).toBe(false);
     });
 
-    it("returns 400 when campaign fails Zod validation and cleans up uploaded temp files", async () => {
-      const tmpFile = path.join(os.tmpdir(), `amcoeur-test-zod-${Date.now()}.jpg`);
-      fs.writeFileSync(tmpFile, "fake-image");
-
+    it("returns 400 when campaign fails Zod validation without sending email", async () => {
       const req = {
         body: {
           campaign: JSON.stringify({
@@ -1266,7 +1281,7 @@ describe("emailing controller", () => {
             blocks: [],
           }),
         },
-        files: [{ path: tmpFile } as Express.Multer.File],
+        files: [buildMemoryImageFile()],
       } as unknown as Request;
       const res = createMockResponse();
 
@@ -1274,7 +1289,6 @@ describe("emailing controller", () => {
 
       expect(res.status).toHaveBeenCalledWith(400);
       expect(mailService.sendEmail).not.toHaveBeenCalled();
-      expect(fs.existsSync(tmpFile)).toBe(false);
     });
 
     it("sends production campaign with clean unsubscribe URL, List-Unsubscribe header, replyTo, and no phantom CID attachment", async () => {
@@ -1323,15 +1337,50 @@ describe("emailing controller", () => {
       expect(res.status).toHaveBeenCalledWith(200);
     });
 
-    it("cleans up remaining uploaded files if image processing fails mid-batch", async () => {
-      const tmpFile1 = path.join(os.tmpdir(), `amcoeur-test-img1-${Date.now()}.jpg`);
-      const tmpFile2 = path.join(os.tmpdir(), `amcoeur-test-img2-${Date.now()}.jpg`);
-      fs.writeFileSync(tmpFile1, "img1");
-      fs.writeFileSync(tmpFile2, "img2");
-
-      vi.mocked(imageProcessingService.processEmailImage).mockRejectedValueOnce(
-        new Error("Corrupt image"),
+    it("uses S3_PUBLIC_BASE_URL for email layout and ensures static logo upload in S3 mode", async () => {
+      vi.mocked(storageService.buildEmailAssetBaseUrl).mockReturnValue(
+        "https://amcoeur-images.t3.tigrisfiles.io",
       );
+      vi.mocked(storageService.getPublicImageBaseUrl).mockReturnValue(
+        "https://amcoeur-images.t3.tigrisfiles.io",
+      );
+      vi.mocked(storageService.isS3StorageEnabled).mockReturnValue(true);
+
+      const req = {
+        body: {
+          campaign: JSON.stringify({
+            subject: "Newsletter CDN",
+            targetEmail: "tester@example.com",
+            blocks: [{ type: EmailBlockType.TITLE, content: "Bonjour" }],
+          }),
+        },
+        files: [],
+      } as unknown as Request;
+      const res = createMockResponse();
+
+      await sendCampaign(req, res);
+
+      expect(storageService.ensurePublicAssetUploaded).toHaveBeenCalledWith(
+        "assets/amcoeur_logo.jpg",
+        expect.stringMatching(/apps\/server\/assets\/amcoeur_logo\.jpg$/),
+      );
+      expect(emailGeneratorService.generateEmailHtml).toHaveBeenCalledWith(
+        [{ type: EmailBlockType.TITLE, content: "Bonjour" }],
+        "Newsletter CDN",
+        "https://amcoeur-images.t3.tigrisfiles.io",
+        "https://amcoeur.org/unsubscribe?email=tester%40example.com",
+        "contact@amcoeur.org",
+      );
+      expect(res.status).toHaveBeenCalledWith(200);
+    });
+
+    it("cleans up newly uploaded campaign images if image processing or sendEmail fails", async () => {
+      vi.mocked(imageProcessingService.processEmailImage)
+        .mockResolvedValueOnce({
+          url: "https://amcoeur-images.t3.tigrisfiles.io/processed_email_1.jpg",
+          key: "processed_email_1.jpg",
+        })
+        .mockRejectedValueOnce(new Error("Corrupt image"));
 
       const req = {
         body: {
@@ -1346,10 +1395,7 @@ describe("emailing controller", () => {
           }),
           fileSlots: JSON.stringify(["0.0", "0.1"]),
         },
-        files: [
-          { path: tmpFile1 } as Express.Multer.File,
-          { path: tmpFile2 } as Express.Multer.File,
-        ],
+        files: [buildMemoryImageFile("one.jpg"), buildMemoryImageFile("two.jpg")],
       } as unknown as Request;
       const res = createMockResponse();
 
@@ -1357,17 +1403,69 @@ describe("emailing controller", () => {
 
       expect(res.status).toHaveBeenCalledWith(500);
       expect(mailService.sendEmail).not.toHaveBeenCalled();
-      expect(fs.existsSync(tmpFile1)).toBe(false);
-      expect(fs.existsSync(tmpFile2)).toBe(false);
+      expect(storageService.deleteStoredImage).toHaveBeenCalledTimes(1);
+      expect(storageService.deleteStoredImage).toHaveBeenCalledWith(
+        "processed_email_1.jpg",
+      );
+    });
+
+    it("cleans up processed campaign images and avoids saving dead URLs when sendEmail fails", async () => {
+      vi.mocked(imageProcessingService.processEmailImage).mockResolvedValueOnce({
+        url: "https://amcoeur-images.t3.tigrisfiles.io/processed_email_orphan.jpg",
+        key: "processed_email_orphan.jpg",
+      });
+      vi.mocked(mailService.sendEmail).mockRejectedValueOnce(
+        new Error("SMTP failure"),
+      );
+      vi.mocked(Campaign.create).mockResolvedValueOnce({ _id: "fail-1" } as never);
+
+      const req = {
+        body: {
+          campaign: JSON.stringify({
+            subject: "Photos failed send",
+            targetEmail: "tester@example.com",
+            blocks: [
+              {
+                type: EmailBlockType.IMAGE,
+                images: [{ url: "blob:http://localhost/tmp", caption: "One" }],
+              },
+            ],
+          }),
+          fileSlots: JSON.stringify(["0.0"]),
+        },
+        files: [buildMemoryImageFile("one.jpg")],
+      } as unknown as Request;
+      const res = createMockResponse();
+
+      await sendCampaign(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(500);
+      expect(storageService.deleteStoredImage).toHaveBeenCalledWith(
+        "processed_email_orphan.jpg",
+      );
+      expect(Campaign.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "failed",
+          blocks: [
+            {
+              type: EmailBlockType.IMAGE,
+              images: [
+                {
+                  aspectRatio: "auto",
+                  maxHeight: 300,
+                  caption: "One",
+                },
+              ],
+            },
+          ],
+        }),
+      );
     });
 
     it("assigns uploaded files to their explicit image slots when mixing reused URLs and new uploads", async () => {
-      const tmpFile = path.join(os.tmpdir(), `amcoeur-test-slot-${Date.now()}.jpg`);
-      fs.writeFileSync(tmpFile, "new-img");
-
       vi.mocked(imageProcessingService.processEmailImage).mockResolvedValueOnce({
         url: "https://api.amcoeur.org/images/processed_new.jpg",
-        path: tmpFile,
+        key: "processed_new.jpg",
       });
 
       const req = {
@@ -1394,7 +1492,7 @@ describe("emailing controller", () => {
           }),
           fileSlots: JSON.stringify(["1.1"]),
         },
-        files: [{ path: tmpFile } as Express.Multer.File],
+        files: [buildMemoryImageFile("new.jpg")],
       } as unknown as Request;
       const res = createMockResponse();
 
@@ -1424,20 +1522,16 @@ describe("emailing controller", () => {
         "https://amcoeur.org/unsubscribe?email=tester%40example.com",
         "contact@amcoeur.org",
       );
-      expect(fs.existsSync(tmpFile)).toBe(false);
     });
 
-    it("returns 400 and cleans up temp files when fileSlots is missing, duplicated, or out of range", async () => {
-      const tmpFile = path.join(os.tmpdir(), `amcoeur-test-badslot-${Date.now()}.jpg`);
-      fs.writeFileSync(tmpFile, "img");
+    it("returns 400 when fileSlots is missing, duplicated, or out of range", async () => {
+      const dummyFile = buildMemoryImageFile();
 
-      expect(
-        resolveCampaignFileSlots(undefined, [{ path: tmpFile } as Express.Multer.File]),
-      ).toBeNull();
+      expect(resolveCampaignFileSlots(undefined, [dummyFile])).toBeNull();
       expect(
         resolveCampaignFileSlots(JSON.stringify(["0.0", "0.0"]), [
-          { path: tmpFile } as Express.Multer.File,
-          { path: tmpFile } as Express.Multer.File,
+          dummyFile,
+          dummyFile,
         ]),
       ).toBeNull();
 
@@ -1451,7 +1545,7 @@ describe("emailing controller", () => {
               blocks: [{ type: EmailBlockType.IMAGE, images: [{ caption: "One" }] }],
             }),
           },
-          files: [{ path: tmpFile } as Express.Multer.File],
+          files: [dummyFile],
         } as unknown as Request,
         missingRes,
       );
@@ -1459,11 +1553,8 @@ describe("emailing controller", () => {
       expect(missingRes.status).toHaveBeenCalledWith(400);
       expect(mailService.sendEmail).not.toHaveBeenCalled();
       expect(Campaign.create).not.toHaveBeenCalled();
-      expect(fs.existsSync(tmpFile)).toBe(false);
 
       // Out-of-range image index (0.5)
-      const tmpFile2 = path.join(os.tmpdir(), `amcoeur-test-outofrange-${Date.now()}.jpg`);
-      fs.writeFileSync(tmpFile2, "img");
       const outOfRangeRes = createMockResponse();
       await sendCampaign(
         {
@@ -1474,18 +1565,15 @@ describe("emailing controller", () => {
             }),
             fileSlots: JSON.stringify(["0.5"]),
           },
-          files: [{ path: tmpFile2 } as Express.Multer.File],
+          files: [dummyFile],
         } as unknown as Request,
         outOfRangeRes,
       );
 
       expect(outOfRangeRes.status).toHaveBeenCalledWith(400);
       expect(mailingListService.getMailingListSubscribers).not.toHaveBeenCalled();
-      expect(fs.existsSync(tmpFile2)).toBe(false);
 
       // Slot pointing to a TITLE block
-      const tmpFile3 = path.join(os.tmpdir(), `amcoeur-test-titleblock-${Date.now()}.jpg`);
-      fs.writeFileSync(tmpFile3, "img");
       const wrongTypeRes = createMockResponse();
       await sendCampaign(
         {
@@ -1496,14 +1584,13 @@ describe("emailing controller", () => {
             }),
             fileSlots: JSON.stringify(["0.0"]),
           },
-          files: [{ path: tmpFile3 } as Express.Multer.File],
+          files: [dummyFile],
         } as unknown as Request,
         wrongTypeRes,
       );
 
       expect(wrongTypeRes.status).toHaveBeenCalledWith(400);
       expect(mailService.sendEmail).not.toHaveBeenCalled();
-      expect(fs.existsSync(tmpFile3)).toBe(false);
     });
   });
 

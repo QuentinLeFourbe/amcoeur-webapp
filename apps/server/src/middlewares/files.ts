@@ -1,9 +1,5 @@
-import { existsSync, mkdirSync } from "fs";
 import multer from "multer";
-import path, { dirname } from "path";
-import { fileURLToPath } from "url";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
+import path from "path";
 
 export const ALLOWED_IMAGE_MIME_TYPES = new Set([
   "image/jpeg",
@@ -74,23 +70,8 @@ export const isAllowedContactImportFile = (
   );
 };
 
-const storage = multer.diskStorage({
-  destination: function (_req, _file, cb) {
-    // If you change this path, update it in the fly.toml for the volume mounts
-    const uploadPath = process.env.FLY_APP_NAME
-      ? "/app/apps/server/uploads"
-      : path.join(__dirname, "../../uploads");
-    if (!existsSync(uploadPath)) {
-      mkdirSync(uploadPath, { recursive: true });
-    }
-    cb(null, uploadPath);
-  },
-  filename: function (_req, file, cb) {
-    const uniqueName = Date.now() + "-" + Math.round(Math.random() * 1e9);
-    const fileExtension = path.extname(file.originalname).toLowerCase();
-    cb(null, uniqueName + fileExtension);
-  },
-});
+// Store uploaded files in memory so the Express server stays stateless across multi-machine deployments
+const storage = multer.memoryStorage();
 
 const uploadLimits = {
   fileSize: 50 * 1024 * 1024, // 50MB max
