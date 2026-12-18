@@ -23,7 +23,6 @@ function UnsubscribesPage() {
             })
       }
       icon={<UserX size={24} color="#e11d48" />}
-      accentColor="amcoeurRose"
     >
       {isPending ? (
         <div className={css({ display: "flex", justifyContent: "center", padding: "2rem" })}>

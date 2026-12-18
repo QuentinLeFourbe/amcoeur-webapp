@@ -1,7 +1,9 @@
 import {
+  AlertTriangle,
   FileDown,
   Mail,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   UserPlus,
@@ -91,6 +93,8 @@ function OvhSubscribersPage() {
     data: subscribersData,
     isPending,
     isFetching,
+    isError,
+    refetch,
   } = useGetOvhSubscribers(page, PAGE_LIMIT, debouncedSearch, filter);
 
   const removeSingleMutation = useRemoveSubscriber();
@@ -134,6 +138,7 @@ function OvhSubscribersPage() {
     items.length > 0 && items.every((item) => Boolean(selectedByEmail[item.email]));
 
   const handleSelectFilter = (nextFilter: OvhSubscriberFilter) => {
+    setPage(1);
     const nextParams = new URLSearchParams(searchParams);
     if (nextFilter === "all") {
       nextParams.delete("filter");
@@ -315,7 +320,6 @@ function OvhSubscribersPage() {
             })
       }
       icon={<Mail size={24} color="#e11d48" />}
-      accentColor="amcoeurRose"
     >
       <div className={containerStyle}>
         {/* Toolbar: Search + Add + Export */}
@@ -462,6 +466,24 @@ function OvhSubscribersPage() {
         {isPending ? (
           <div className={loadingWrapperStyle}>
             <Spinner color="amcoeurRose" />
+          </div>
+        ) : isError ? (
+          <div className={errorStateStyle} role="alert">
+            <div className={errorStateMessageStyle}>
+              <AlertTriangle size={18} />
+              <span>{t("emailing.ovhPage.loadError")}</span>
+            </div>
+            <Button
+              color="secondary"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+            >
+              <RefreshCw
+                size={16}
+                className={css({ marginRight: "0.4rem" })}
+              />
+              {t("emailing.ovhPage.retry")}
+            </Button>
           </div>
         ) : (
           <>
@@ -837,6 +859,27 @@ const emptyStateStyle = css({
   fontSize: "sm",
   borderRadius: "12px",
   border: "1px dashed rgba(255, 255, 255, 0.12)",
+});
+
+const errorStateStyle = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "1rem",
+  padding: "1.25rem 1.5rem",
+  borderRadius: "12px",
+  backgroundColor: "rgba(239, 68, 68, 0.1)",
+  border: "1px solid rgba(239, 68, 68, 0.35)",
+  color: "#fca5a5",
+  fontSize: "sm",
+});
+
+const errorStateMessageStyle = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "0.6rem",
+  fontWeight: "600",
 });
 
 const checkboxStyle = css({

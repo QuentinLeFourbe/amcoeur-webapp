@@ -251,4 +251,48 @@ describe("OvhSubscribersPage", () => {
       ),
     ).toBeTruthy();
   });
+
+  it("displays an error banner with retry button instead of empty state when loading fails", async () => {
+    vi.mocked(contactApi.getOvhSubscribers)
+      .mockRejectedValueOnce(new Error("Service unavailable"))
+      .mockResolvedValueOnce({
+        data: [
+          {
+            email: "recovered@example.com",
+            status: "synced",
+            contactId: "c9",
+            firstName: "Claire",
+            lastName: "Durand",
+          },
+        ],
+        counts: {
+          all: 1,
+          synced: 1,
+          unsubscribed_on_ovh: 0,
+          ovh_only: 0,
+        },
+        fetchedAt: "2026-12-18T09:00:00.000Z",
+        pagination: {
+          total: 1,
+          page: 1,
+          limit: 25,
+          pages: 1,
+        },
+      });
+
+    renderPage();
+
+    expect(
+      await screen.findByText(
+        "Impossible de charger les abonnés OVH pour le moment.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("Aucun abonné OVH ne correspond à ces critères."),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByText("Réessayer"));
+
+    expect(await screen.findByText("recovered@example.com")).toBeTruthy();
+  });
 });
