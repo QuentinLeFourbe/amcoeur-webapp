@@ -285,9 +285,6 @@ function UnsubscribesPage() {
                     <th>
                       {t("emailing.unsubscribesPage.columns.unsubscribedAt")}
                     </th>
-                    <th>
-                      {t("emailing.unsubscribesPage.columns.sentToAdmin")}
-                    </th>
                     <th>{t("emailing.unsubscribesPage.columns.ovhStatus")}</th>
                     <th style={{ width: "190px" }}>
                       {t("emailing.unsubscribesPage.columns.actions")}
@@ -307,22 +304,6 @@ function UnsubscribesPage() {
                           {new Date(item.unsubscribedAt).toLocaleDateString(
                             "fr-FR",
                           )}
-                        </td>
-                        <td>
-                          <span
-                            className={cx(
-                              badgeStyle,
-                              item.sentToAdmin
-                                ? adminSentBadgeStyle
-                                : adminPendingBadgeStyle,
-                            )}
-                          >
-                            {item.sentToAdmin
-                              ? t("emailing.unsubscribesPage.adminStatus.sent")
-                              : t(
-                                  "emailing.unsubscribesPage.adminStatus.pending",
-                                )}
-                          </span>
                         </td>
                         <td>
                           <span
@@ -612,18 +593,6 @@ const badgeStyle = css({
   fontSize: "xs",
   fontWeight: "600",
   whiteSpace: "nowrap",
-});
-
-const adminSentBadgeStyle = css({
-  backgroundColor: "rgba(16, 185, 129, 0.14)",
-  borderColor: "rgba(16, 185, 129, 0.35)",
-  color: "#6ee7b7",
-});
-
-const adminPendingBadgeStyle = css({
-  backgroundColor: "rgba(255, 255, 255, 0.06)",
-  borderColor: "rgba(255, 255, 255, 0.14)",
-  color: "rgba(255, 255, 255, 0.65)",
 });
 
 const ovhPresentBadgeStyle = css({

@@ -127,7 +127,6 @@ export interface RepatriateOvhSubscribersResponse {
 export interface UnsubscribeItem {
   email: string;
   unsubscribedAt: string;
-  sentToAdmin: boolean;
   isPresentOnOvh: boolean;
 }
 

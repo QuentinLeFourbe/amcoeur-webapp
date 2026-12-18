@@ -53,13 +53,11 @@ describe("UnsubscribesPage", () => {
         {
           email: "anomaly@example.com",
           unsubscribedAt: "2026-11-10T10:00:00.000Z",
-          sentToAdmin: true,
           isPresentOnOvh: true,
         },
         {
           email: "clean@example.com",
           unsubscribedAt: "2026-12-01T10:00:00.000Z",
-          sentToAdmin: false,
           isPresentOnOvh: false,
         },
       ],
@@ -84,8 +82,7 @@ describe("UnsubscribesPage", () => {
     expect(screen.getByText("clean@example.com")).toBeTruthy();
     expect(screen.getByText("Présent sur OVH (RGPD)")).toBeTruthy();
     expect(screen.getByText("Absent d'OVH")).toBeTruthy();
-    expect(screen.getByText("Notifié")).toBeTruthy();
-    expect(screen.getByText("En attente")).toBeTruthy();
+    expect(screen.queryByText("Notification admin")).toBeNull();
 
     fireEvent.click(screen.getByText("Présents sur OVH (anomalies)"));
 
@@ -189,7 +186,6 @@ describe("UnsubscribesPage", () => {
           {
             email: "recovered@example.com",
             unsubscribedAt: "2026-12-01T10:00:00.000Z",
-            sentToAdmin: false,
             isPresentOnOvh: false,
           },
         ],

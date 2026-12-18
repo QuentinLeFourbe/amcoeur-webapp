@@ -476,7 +476,7 @@ describe("emailing controller", () => {
       expect(Unsubscribe.findOneAndUpdate).toHaveBeenCalledWith(
         { email: "user+tag@example.com" },
         expect.objectContaining({
-          $set: expect.objectContaining({ sentToAdmin: false }),
+          $set: expect.objectContaining({ unsubscribedAt: expect.any(Date) }),
         }),
         { upsert: true },
       );
@@ -999,12 +999,10 @@ describe("emailing controller", () => {
           {
             email: "clean@example.com",
             unsubscribedAt: new Date("2026-12-10T10:00:00.000Z"),
-            sentToAdmin: true,
           },
           {
             email: "Anomaly@Example.com",
             unsubscribedAt: new Date("2026-11-01T10:00:00.000Z"),
-            sentToAdmin: false,
           },
         ],
         ovhSubscribers: ["anomaly@example.com", "other@example.com"],
@@ -1015,13 +1013,11 @@ describe("emailing controller", () => {
         {
           email: "anomaly@example.com",
           unsubscribedAt: "2026-11-01T10:00:00.000Z",
-          sentToAdmin: false,
           isPresentOnOvh: true,
         },
         {
           email: "clean@example.com",
           unsubscribedAt: "2026-12-10T10:00:00.000Z",
-          sentToAdmin: true,
           isPresentOnOvh: false,
         },
       ]);
@@ -1033,12 +1029,10 @@ describe("emailing controller", () => {
           {
             email: "anomaly@example.com",
             unsubscribedAt: new Date("2026-11-01T10:00:00.000Z"),
-            sentToAdmin: false,
           },
           {
             email: "clean@example.com",
             unsubscribedAt: new Date("2026-12-01T10:00:00.000Z"),
-            sentToAdmin: true,
           },
         ]),
       } as never);
@@ -1068,7 +1062,6 @@ describe("emailing controller", () => {
           {
             email: "anomaly@example.com",
             unsubscribedAt: "2026-11-01T10:00:00.000Z",
-            sentToAdmin: false,
             isPresentOnOvh: true,
           },
         ],
@@ -1097,7 +1090,7 @@ describe("emailing controller", () => {
         expect.objectContaining({
           $setOnInsert: expect.objectContaining({
             email: "optout@example.com",
-            sentToAdmin: false,
+            unsubscribedAt: expect.any(Date),
           }),
         }),
         { upsert: true },
