@@ -310,6 +310,22 @@
         "body": "Voulez-vous vraiment supprimer le contact {{email}} ?",
         "hint": "Cette action est définitive pour la base locale.",
         "confirm": "Supprimer"
+      },
+      "importGuide": {
+        "title": "Importer des contacts (CSV / Excel)",
+        "formatsTitle": "Formats et séparateurs acceptés",
+        "formatsDesc": "Fichiers .csv, .xlsx ou .xls encodés en UTF-8. Les séparateurs point-virgule (;) et virgule (,) sont détectés automatiquement.",
+        "columnsTitle": "Colonnes reconnues (en-têtes sur la 1re ligne)",
+        "requiredBadge": "Obligatoire",
+        "optionalBadge": "Optionnel",
+        "emailAliases": "ou e-mail, courriel",
+        "exampleTitle": "Exemple de fichier CSV valide",
+        "behaviorTitle": "Comportement de l'importation",
+        "upsertNote": "Déduplication par email : les contacts existants sont mis à jour sans jamais effacer les informations déjà enregistrées si une colonne est absente ou vide.",
+        "unsubscribesNote": "Protection RGPD : les adresses présentes dans les désinscriptions sont signalées et ne seront jamais renvoyées vers OVH.",
+        "downloadTemplate": "Télécharger un modèle CSV",
+        "readyHint": "Prêt à ouvrir dans Excel ou LibreOffice",
+        "chooseFile": "Choisir un fichier"
       }
     }
   }
