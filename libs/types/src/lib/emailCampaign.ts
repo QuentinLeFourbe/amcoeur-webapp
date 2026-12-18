@@ -13,6 +13,13 @@ export enum ImageAspectRatio {
   AUTO = "auto",
 }
 
+export enum ImageDisplaySize {
+  FULL = "full",
+  MEDIUM = "medium",
+  SMALL = "small",
+  CUSTOM = "custom",
+}
+
 // Title block
 export const emailTitleBlockSchema = z.object({
   type: z.literal(EmailBlockType.TITLE),
@@ -32,7 +39,8 @@ export const emailImageBlockSchema = z.object({
     url: z.string().optional(),
     file: z.instanceof(File).optional(),
     aspectRatio: z.nativeEnum(ImageAspectRatio).default(ImageAspectRatio.AUTO),
-    maxHeight: z.number().optional().default(300),
+    displaySize: z.nativeEnum(ImageDisplaySize).optional(),
+    maxHeight: z.number().positive().optional(),
     caption: z.string().optional(),
   })).min(1, "Au moins une image est requise").max(3, "Maximum 3 images par bloc"),
 });

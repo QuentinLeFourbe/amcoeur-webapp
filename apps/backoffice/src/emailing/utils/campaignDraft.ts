@@ -4,6 +4,7 @@ import {
   EmailBlockType,
   EmailCampaignDto,
   ImageAspectRatio,
+  ImageDisplaySize,
 } from "@amcoeur/types";
 
 export const CAMPAIGN_DRAFT_STORAGE_KEY = "amcoeur_email_campaign_draft_v1";
@@ -66,13 +67,18 @@ export const campaignSnapshotsToFormBlocks = (
           ? block.images.slice(0, 3).map((img) => ({
               url: img.url && !img.url.startsWith("blob:") ? img.url : undefined,
               aspectRatio: img.aspectRatio ?? ImageAspectRatio.AUTO,
-              maxHeight: typeof img.maxHeight === "number" ? img.maxHeight : 300,
+              displaySize:
+                img.displaySize ??
+                (typeof img.maxHeight === "number"
+                  ? ImageDisplaySize.CUSTOM
+                  : ImageDisplaySize.FULL),
+              maxHeight: typeof img.maxHeight === "number" ? img.maxHeight : undefined,
               caption: img.caption ?? "",
             }))
           : [
               {
                 aspectRatio: ImageAspectRatio.AUTO,
-                maxHeight: 300,
+                displaySize: ImageDisplaySize.FULL,
                 caption: "",
               },
             ];
@@ -120,7 +126,11 @@ export const serializeCampaignDraft = (
                 ? { url: img.url }
                 : {}),
               aspectRatio: img.aspectRatio ?? ImageAspectRatio.AUTO,
-              maxHeight: typeof img.maxHeight === "number" ? img.maxHeight : 300,
+              ...(img.displaySize ? { displaySize: img.displaySize } : {}),
+              ...(typeof img.maxHeight === "number" &&
+              !Number.isNaN(img.maxHeight)
+                ? { maxHeight: img.maxHeight }
+                : {}),
               ...(img.caption !== undefined ? { caption: img.caption } : {}),
             };
           }),

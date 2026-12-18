@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import type { Contact } from "../contact.js";
-import type { EmailBlockType, ImageAspectRatio } from "../emailCampaign.js";
+import type {
+  EmailBlockType,
+  ImageAspectRatio,
+  ImageDisplaySize,
+} from "../emailCampaign.js";
 
 /**
  * Cross-referenced health audit across OVH subscribers, local Contacts, and Unsubscribes.
@@ -302,6 +306,7 @@ export type CampaignStatus = "sent" | "failed";
 export interface CampaignImageSnapshot {
   url?: string;
   aspectRatio?: ImageAspectRatio;
+  displaySize?: ImageDisplaySize;
   maxHeight?: number;
   caption?: string;
 }

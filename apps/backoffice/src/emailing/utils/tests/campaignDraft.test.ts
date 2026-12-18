@@ -1,4 +1,8 @@
-import { EmailBlockType, ImageAspectRatio } from "@amcoeur/types";
+import {
+  EmailBlockType,
+  ImageAspectRatio,
+  ImageDisplaySize,
+} from "@amcoeur/types";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -66,13 +70,14 @@ describe("campaignDraft utils", () => {
               url: "blob:http://localhost/preview",
               file,
               aspectRatio: ImageAspectRatio.AUTO,
+              displaySize: ImageDisplaySize.CUSTOM,
               maxHeight: 250,
               caption: "Chat",
             },
             {
               url: "https://api.amcoeur.org/images/a.jpg",
               aspectRatio: ImageAspectRatio.AUTO,
-              maxHeight: 300,
+              displaySize: ImageDisplaySize.FULL,
             },
           ],
         },
@@ -84,11 +89,16 @@ describe("campaignDraft utils", () => {
     expect(draft.blocks[0]).toEqual({
       type: EmailBlockType.IMAGE,
       images: [
-        { aspectRatio: ImageAspectRatio.AUTO, maxHeight: 250, caption: "Chat" },
+        {
+          aspectRatio: ImageAspectRatio.AUTO,
+          displaySize: ImageDisplaySize.CUSTOM,
+          maxHeight: 250,
+          caption: "Chat",
+        },
         {
           url: "https://api.amcoeur.org/images/a.jpg",
           aspectRatio: ImageAspectRatio.AUTO,
-          maxHeight: 300,
+          displaySize: ImageDisplaySize.FULL,
         },
       ],
     });
@@ -115,7 +125,10 @@ describe("campaignDraft utils", () => {
     const blocks = campaignSnapshotsToFormBlocks([
       {
         type: EmailBlockType.IMAGE,
-        images: [{ url: "blob:http://localhost/x" }, { url: "https://a/b.jpg" }],
+        images: [
+          { url: "blob:http://localhost/x" },
+          { url: "https://a/b.jpg", maxHeight: 280 },
+        ],
       },
     ]);
 
@@ -126,13 +139,15 @@ describe("campaignDraft utils", () => {
           {
             url: undefined,
             aspectRatio: ImageAspectRatio.AUTO,
-            maxHeight: 300,
+            displaySize: ImageDisplaySize.FULL,
+            maxHeight: undefined,
             caption: "",
           },
           {
             url: "https://a/b.jpg",
             aspectRatio: ImageAspectRatio.AUTO,
-            maxHeight: 300,
+            displaySize: ImageDisplaySize.CUSTOM,
+            maxHeight: 280,
             caption: "",
           },
         ],

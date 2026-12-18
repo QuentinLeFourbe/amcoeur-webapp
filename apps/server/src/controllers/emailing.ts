@@ -228,6 +228,7 @@ export const toCampaignBlockSnapshots = (
         images: block.images.map((img) => ({
           ...(img.url && !img.url.startsWith("blob:") ? { url: img.url } : {}),
           ...(img.aspectRatio ? { aspectRatio: img.aspectRatio } : {}),
+          ...(img.displaySize ? { displaySize: img.displaySize } : {}),
           ...(typeof img.maxHeight === "number"
             ? { maxHeight: img.maxHeight }
             : {}),

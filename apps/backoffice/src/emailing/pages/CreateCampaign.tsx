@@ -192,6 +192,7 @@ function CreateCampaign() {
             images: block.images.map(img => ({
               url: img.url || "",
               alt: img.caption || "",
+              displaySize: img.displaySize,
               maxHeight: img.maxHeight,
               caption: img.caption
             }))

@@ -1427,7 +1427,13 @@ describe("emailing controller", () => {
             blocks: [
               {
                 type: EmailBlockType.IMAGE,
-                images: [{ url: "blob:http://localhost/tmp", caption: "One" }],
+                images: [
+                  {
+                    url: "blob:http://localhost/tmp",
+                    displaySize: "full",
+                    caption: "One",
+                  },
+                ],
               },
             ],
           }),
@@ -1452,7 +1458,7 @@ describe("emailing controller", () => {
               images: [
                 {
                   aspectRatio: "auto",
-                  maxHeight: 300,
+                  displaySize: "full",
                   caption: "One",
                 },
               ],

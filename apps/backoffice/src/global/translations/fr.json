@@ -364,6 +364,16 @@
         "notice": "Campagne « {{subject}} » dupliquée depuis l'historique. Vérifiez le contenu avant l'envoi.",
         "imagesWarning": "Certaines images n'ont pas pu être reprises : rattachez-les de nouveau avant l'envoi."
       },
+      "imageBlock": {
+        "sizeLabel": "Taille d'affichage",
+        "maxHeightLabel": "Hauteur max (px)",
+        "sizes": {
+          "full": "Affiche (pleine largeur)",
+          "medium": "Moyenne (350 px)",
+          "small": "Petite (200 px)",
+          "custom": "Personnalisée"
+        }
+      },
       "modal": {
         "title": "Confirmation d'envoi",
         "successTitle": "Notification de succès",
