@@ -116,19 +116,14 @@ export const EmailLayout = ({
           <Section style={content}>{children}</Section>
 
           <Section style={footer}>
-            <span style={logoBadgeFooter}>
-              <Img
-                src={logoSrc}
-                width="64"
-                alt="Amcoeur"
-                style={logoImage}
-              />
-            </span>
+            <Img
+              src={logoSrc}
+              width="64"
+              alt="Amcoeur"
+              style={logoImage}
+            />
             <Text style={footerTagline}>
               Amcoeur — Association de protection animale
-            </Text>
-            <Text style={footerReassurance}>
-              Ensemble pour le bien-être et l&apos;adoption des animaux
             </Text>
 
             <Text style={footerLinksWrapper}>
@@ -229,14 +224,10 @@ const headerLogoLink = {
   textDecoration: 'none',
 };
 
-const logoBadgeBase = {
+const logoBadgeHeader = {
   display: 'inline-block',
   backgroundColor: '#FFFFFF',
   borderRadius: '10px',
-};
-
-const logoBadgeHeader = {
-  ...logoBadgeBase,
   padding: '5px 8px',
   border: '1px solid #FBCFE8',
   verticalAlign: 'middle' as const,
@@ -265,13 +256,6 @@ const headerBrandSubtitle = {
   color: '#6B7280',
 };
 
-const logoBadgeFooter = {
-  ...logoBadgeBase,
-  padding: '6px 12px',
-  border: '1px solid #F0F0F0',
-  margin: '0 auto',
-};
-
 const logoImage = {
   display: 'block',
   margin: '0 auto',
@@ -294,7 +278,7 @@ const content = {
 };
 
 const footer = {
-  backgroundColor: '#FAFAFA',
+  backgroundColor: '#FFFFFF',
   borderTop: '1px solid #F0F0F0',
   padding: '28px 32px 32px',
   textAlign: 'center' as const,
@@ -304,13 +288,7 @@ const footerTagline = {
   fontSize: '14px',
   fontWeight: '600',
   color: '#1F2937',
-  margin: '12px 0 4px',
-};
-
-const footerReassurance = {
-  fontSize: '12px',
-  color: '#666666',
-  margin: '0 0 14px',
+  margin: '12px 0 12px',
 };
 
 const footerLinksWrapper = {

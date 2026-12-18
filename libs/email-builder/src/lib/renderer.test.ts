@@ -132,7 +132,10 @@ describe("email-builder renderer", () => {
     expect(html).toMatch(/Playfair Display.*Georgia.*Times New Roman/);
     expect(html).toMatch(/<a[^>]+href="https:\/\/amcoeur\.org\/don"[^>]+style="[^"]*color:#E11D48/i);
     expect(html).toContain("https://www.facebook.com/amcoeur.protection.animaux");
-    expect(html).toContain("Ensemble pour le bien-être et l&#x27;adoption des animaux");
+    expect(html).not.toContain("Ensemble pour le bien-être et l&#x27;adoption des animaux");
+    expect(html).toContain("background-color:#FFFFFF");
+    expect(html).not.toContain("background-color:#FAFAFA");
+    expect(html).not.toContain("border:1px solid #F0F0F0");
     expect(html).toContain("font-size:12px;line-height:20px;color:#666666");
 
     const cidHtml = await renderEmailHtml(payload, "");
