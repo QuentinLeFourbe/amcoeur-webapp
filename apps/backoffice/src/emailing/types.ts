@@ -9,6 +9,7 @@ import {
   Contact,
   MailingListStatsResponse,
   OvhHealthAudit,
+  OvhOnlyAction,
   OvhSubscriberFilter,
   OvhSubscriberItem,
   OvhSubscribersCounts,
@@ -19,6 +20,16 @@ import {
   RemoveUnsubscribeResponse,
   RepatriateOvhSubscribersRequest,
   RepatriateOvhSubscribersResponse,
+  SyncDryRunResponse,
+  SyncFailedAction,
+  SyncFailedItem,
+  SyncJobStatus,
+  SyncOptions,
+  SyncOptionsInput,
+  SyncPreviewBuckets,
+  SyncResponse,
+  SyncStartResponse,
+  SyncSummary,
   UnsubscribeItem,
   UnsubscribesCounts,
 } from "@amcoeur/types";
@@ -33,6 +44,7 @@ export type {
   BulkRemoveOvhSubscribersResponse,
   MailingListStatsResponse,
   OvhHealthAudit,
+  OvhOnlyAction,
   OvhSubscriberFilter,
   OvhSubscriberItem,
   OvhSubscribersCounts,
@@ -43,6 +55,16 @@ export type {
   RemoveUnsubscribeResponse,
   RepatriateOvhSubscribersRequest,
   RepatriateOvhSubscribersResponse,
+  SyncDryRunResponse,
+  SyncFailedAction,
+  SyncFailedItem,
+  SyncJobStatus,
+  SyncOptions,
+  SyncOptionsInput,
+  SyncPreviewBuckets,
+  SyncResponse,
+  SyncStartResponse,
+  SyncSummary,
   UnsubscribeItem,
   UnsubscribesCounts,
 };
@@ -73,44 +95,6 @@ export interface ContactImportSummary {
 export interface ContactImportResponse {
   message: string;
   summary: ContactImportSummary;
-}
-
-export interface SyncSummary {
-  toAddCount: number;
-  toRemoveCount: number;
-  ignoredUnsubscribedCount: number;
-  alreadyInOvhCount: number;
-}
-
-export interface SyncDryRunResponse {
-  message: string;
-  fetchedAt?: string;
-  summary: SyncSummary;
-}
-
-export interface SyncStartResponse {
-  message: string;
-  jobId: string;
-}
-
-export type SyncResponse = SyncDryRunResponse | SyncStartResponse;
-
-export interface SyncFailedItem {
-  email: string;
-  action: "add" | "remove";
-  reason: string;
-}
-
-export interface SyncJobStatus {
-  id: string;
-  status: "pending" | "processing" | "completed" | "failed";
-  total: number;
-  processed: number;
-  added: number;
-  removed: number;
-  errors: number;
-  failedItems?: SyncFailedItem[];
-  error?: string;
 }
 
 export const isSyncDryRunResponse = (

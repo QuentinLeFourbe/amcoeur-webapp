@@ -1,3 +1,5 @@
+import type { SyncFailedAction, SyncFailedItem } from "@amcoeur/types";
+
 import {
   acquireLock,
   getCache,
@@ -6,13 +8,7 @@ import {
   setCache,
 } from "./redisService.js";
 
-export type SyncFailedAction = "add" | "remove";
-
-export interface SyncFailedItem {
-  email: string;
-  action: SyncFailedAction;
-  reason: string;
-}
+export type { SyncFailedAction, SyncFailedItem };
 
 export interface SyncJob {
   id: string;
@@ -21,6 +17,7 @@ export interface SyncJob {
   processed: number;
   added: number;
   removed: number;
+  repatriated: number;
   errors: number;
   failedItems: SyncFailedItem[];
   startedAt: Date;
@@ -29,9 +26,9 @@ export interface SyncJob {
 }
 
 const JOB_PREFIX = "sync_job_";
-const JOB_TTL_SECONDS = 3600 * 2; // TTL 2h
+const JOB_TTL_SECONDS = 3600 * 2; // 2-hour TTL
 const SYNC_LOCK_KEY = "sync_job_active_lock";
-const SYNC_LOCK_TTL_SECONDS = 60 * 30; // TTL de sécurité 30 min
+const SYNC_LOCK_TTL_SECONDS = 60 * 30; // 30-minute safety TTL
 
 export const createSyncJob = async (id: string, total: number): Promise<SyncJob> => {
   const job: SyncJob = {
@@ -41,6 +38,7 @@ export const createSyncJob = async (id: string, total: number): Promise<SyncJob>
     processed: 0,
     added: 0,
     removed: 0,
+    repatriated: 0,
     errors: 0,
     failedItems: [],
     startedAt: new Date(),

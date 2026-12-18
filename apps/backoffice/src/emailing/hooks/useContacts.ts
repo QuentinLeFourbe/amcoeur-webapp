@@ -28,6 +28,7 @@ import {
   BulkRemoveOvhSubscribersRequest,
   OvhSubscriberFilter,
   RepatriateOvhSubscribersRequest,
+  SyncOptionsInput,
 } from "../types";
 
 export const useGetContacts = (
@@ -169,9 +170,18 @@ export const useRemoveUnsubscribe = () => {
   });
 };
 
+export type SyncMutationVariables =
+  | boolean
+  | { dryRun: boolean; options?: SyncOptionsInput };
+
 export const useSyncWithOVH = () => {
   return useMutation({
-    mutationFn: (dryRun: boolean) => syncWithOVH(dryRun),
+    mutationFn: (params: SyncMutationVariables) => {
+      if (typeof params === "boolean") {
+        return syncWithOVH(params);
+      }
+      return syncWithOVH(params.dryRun, params.options);
+    },
   });
 };
 

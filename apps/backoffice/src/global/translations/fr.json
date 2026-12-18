@@ -185,6 +185,61 @@
         "warning": "Cette adresse pourra de nouveau être synchronisée ou ajoutée à la liste de diffusion OVH. Ne confirmez que si la personne a explicitement demandé à se réinscrire.",
         "confirm": "Lever la désinscription"
       }
+    },
+    "syncCenter": {
+      "previewTitle": "Résultat de l'analyse (lecture fraîche OVH)",
+      "alreadySynced": "Déjà synchronisés sur OVH",
+      "buckets": {
+        "toAdd": "Nouveaux contacts locaux à ajouter sur OVH",
+        "unsubscribedToRemove": "Désinscrits présents sur OVH à retirer (RGPD)",
+        "ovhOnly": "Présents uniquement sur OVH (absents en local)",
+        "ignoredUnsubscribed": "Contacts locaux ignorés (désinscrits)",
+        "invalidLocalContacts": "Contacts locaux ignorés (format email invalide)"
+      },
+      "toggleList": {
+        "show": "Voir les emails ({{count}})",
+        "hide": "Masquer"
+      },
+      "optionsTitle": "Actions à exécuter",
+      "options": {
+        "addLocalContacts": "Ajouter {{count}} nouveau(x) contact(s) local(aux) sur OVH",
+        "removeUnsubscribed": "Retirer {{count}} désinscrit(s) de la liste OVH (RGPD)",
+        "ovhOnlyLabel": "Traitement des {{count}} adresse(s) présente(s) uniquement sur OVH :",
+        "ovhOnlyIgnore": "Ignorer (ne rien modifier)",
+        "ovhOnlyRepatriate": "Rapatrier dans la base de contacts locale",
+        "ovhOnlyRemove": "Retirer de la liste OVH"
+      },
+      "noActionSelected": "Sélectionnez au moins une action contenant des adresses à traiter.",
+      "launchButton": "2. Lancer la synchronisation ({{count}})",
+      "cancelButton": "Annuler",
+      "modal": {
+        "title": "Confirmer la synchronisation OVH",
+        "confirm": "Lancer ({{count}} action(s))",
+        "confirming": "Lancement...",
+        "summaryAdd": "{{count}} contact(s) local(aux) seront ajoutés à la liste OVH.",
+        "summaryRemoveUnsub": "{{count}} abonné(s) désinscrit(s) seront retirés d'OVH (RGPD).",
+        "summaryRepatriate": "{{count}} adresse(s) OVH seront rapatriées dans les contacts locaux.",
+        "summaryRemoveOvhOnly": "{{count}} adresse(s) uniquement sur OVH seront retirées de la liste OVH.",
+        "hint": "Cette opération s'exécutera en arrière-plan et rafraîchira automatiquement vos données."
+      },
+      "progress": {
+        "processing": "Synchronisation en cours...",
+        "completed": "Synchronisation terminée !",
+        "failed": "Échec de la synchronisation",
+        "pending": "Initialisation...",
+        "clearTitle": "Effacer le statut",
+        "added": "Ajoutés OVH",
+        "removed": "Retirés OVH",
+        "repatriated": "Rapatriés local",
+        "errors": "Erreurs",
+        "failedReportTitle": "Détail des erreurs ({{count}})",
+        "fatalError": "Erreur : {{message}}",
+        "actions": {
+          "add": "Ajout OVH",
+          "remove": "Retrait OVH",
+          "repatriate": "Rapatriement"
+        }
+      }
     }
   }
 }

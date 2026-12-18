@@ -19,6 +19,7 @@ import {
   RepatriateOvhSubscribersRequest,
   RepatriateOvhSubscribersResponse,
   SyncJobStatus,
+  SyncOptionsInput,
   SyncResponse,
 } from "../types";
 
@@ -91,10 +92,13 @@ export const refreshMailingList = async (): Promise<MailingListStatsResponse> =>
   return response.data;
 };
 
-export const syncWithOVH = async (dryRun = false): Promise<SyncResponse> => {
+export const syncWithOVH = async (
+  dryRun = false,
+  options?: SyncOptionsInput,
+): Promise<SyncResponse> => {
   const response = await axios.post<SyncResponse>(
     `/api/emailing/sync`,
-    {},
+    options ?? {},
     {
       params: { dryRun },
       withCredentials: true,

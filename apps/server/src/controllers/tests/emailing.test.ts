@@ -12,6 +12,7 @@ import {
   buildEnrichedUnsubscribes,
   bulkRemoveOvhSubscribers,
   computeOvhHealthAudit,
+  computeSyncPlan,
   executeSyncJob,
   exportOVHList,
   getMailingListStats,
@@ -146,10 +147,87 @@ describe("emailing controller", () => {
         summary: {
           toAddCount: 1,
           toRemoveCount: 1,
+          ovhOnlyCount: 0,
           ignoredUnsubscribedCount: 1,
+          invalidLocalContactsCount: 0,
           alreadyInOvhCount: 1,
         },
+        buckets: {
+          toAdd: ["new@example.com"],
+          unsubscribedToRemove: ["unsub@example.com"],
+          ovhOnly: [],
+          ignoredUnsubscribed: ["unsub@example.com"],
+          invalidLocalContacts: [],
+        },
       });
+    });
+
+    it("returns 400 when invalid sync options are provided", async () => {
+      const req = {
+        query: { dryRun: "false" },
+        body: { ovhOnlyAction: "invalid_mode" },
+      } as unknown as Request;
+      const res = createMockResponse();
+
+      await syncWithOVH(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(jobService.acquireSyncLock).not.toHaveBeenCalled();
+    });
+
+    it("applies composable sync options (addLocalContacts, removeUnsubscribed, ovhOnlyAction)", async () => {
+      vi.mocked(Contact.find).mockResolvedValue([
+        { email: "new@example.com" },
+        { email: "synced@example.com" },
+      ] as never);
+      vi.mocked(Unsubscribe.find).mockReturnValue({
+        select: vi.fn().mockResolvedValue([{ email: "unsub@example.com" }]),
+      } as never);
+      vi.mocked(
+        mailingListService.getMailingListSubscribersWithMeta,
+      ).mockResolvedValue({
+        subscribers: [
+          "synced@example.com",
+          "unsub@example.com",
+          "orphan@example.com",
+        ],
+        fetchedAt: "2026-12-18T10:00:00.000Z",
+        fromCache: false,
+      });
+      vi.mocked(jobService.acquireSyncLock).mockResolvedValue(true);
+      vi.mocked(jobService.createSyncJob).mockResolvedValue({
+        id: "job-custom",
+        status: "pending",
+        total: 2,
+        processed: 0,
+        added: 0,
+        removed: 0,
+        repatriated: 0,
+        errors: 0,
+        failedItems: [],
+        startedAt: new Date(),
+        updatedAt: new Date(),
+      });
+      vi.mocked(mailingListService.removeFromMailingList).mockResolvedValue({
+        notFound: false,
+      });
+      vi.mocked(Contact.findOneAndUpdate).mockResolvedValue({} as never);
+
+      const req = {
+        query: { dryRun: "false" },
+        body: {
+          addLocalContacts: false,
+          removeUnsubscribed: true,
+          ovhOnlyAction: "repatriate_to_local",
+        },
+      } as unknown as Request;
+      const res = createMockResponse();
+
+      await syncWithOVH(req, res);
+
+      // Total actions = 0 adds + 1 unsub removal + 1 ovh_only repatriation = 2
+      expect(jobService.createSyncJob).toHaveBeenCalledWith(expect.any(String), 2);
+      expect(res.status).toHaveBeenCalledWith(202);
     });
 
     it("returns 500 when OVH fetch fails instead of syncing against an empty list", async () => {
@@ -274,12 +352,13 @@ describe("emailing controller", () => {
         "amcoeur",
       );
 
-      // Statut final complet avec les erreurs détaillées
+      // Full final status with per-email error breakdown
       expect(jobService.updateSyncJob).toHaveBeenLastCalledWith("job-1", {
         status: "completed",
         processed: 5,
         added: 1,
         removed: 1,
+        repatriated: 0,
         errors: 2,
         failedItems: [
           {
@@ -296,6 +375,44 @@ describe("emailing controller", () => {
       });
 
       expect(jobService.releaseSyncLock).toHaveBeenCalledWith("job-1");
+    });
+
+    it("repatriates ovh_only emails into local Contacts and records repatriate errors without invalidating OVH cache", async () => {
+      vi.mocked(Contact.findOneAndUpdate)
+        .mockResolvedValueOnce({} as never)
+        .mockRejectedValueOnce(new Error("DB write error"));
+
+      await executeSyncJob({
+        jobId: "job-repat",
+        domain: "amcoeur.org",
+        mailingList: "amcoeur",
+        toAdd: [],
+        toRemove: [],
+        toRepatriate: ["orphan@example.com", "fail-repat@example.com"],
+      });
+
+      expect(Contact.findOneAndUpdate).toHaveBeenCalledWith(
+        { email: "orphan@example.com" },
+        { $setOnInsert: { email: "orphan@example.com" } },
+        { upsert: true, new: true },
+      );
+      expect(mailingListService.invalidateMailingListCache).not.toHaveBeenCalled();
+      expect(jobService.updateSyncJob).toHaveBeenLastCalledWith("job-repat", {
+        status: "completed",
+        processed: 2,
+        added: 0,
+        removed: 0,
+        repatriated: 1,
+        errors: 1,
+        failedItems: [
+          {
+            email: "fail-repat@example.com",
+            action: "repatriate",
+            reason: "DB write error",
+          },
+        ],
+      });
+      expect(jobService.releaseSyncLock).toHaveBeenCalledWith("job-repat");
     });
 
     it("does not invalidate cache when no subscribers were actually added or removed", async () => {
@@ -546,6 +663,7 @@ describe("emailing controller", () => {
         processed: 0,
         added: 0,
         removed: 0,
+        repatriated: 0,
         errors: 0,
         failedItems: [],
         startedAt: new Date(),
@@ -1021,6 +1139,44 @@ describe("emailing controller", () => {
       await removeUnsubscribe(reqMissing, resMissing);
 
       expect(resMissing.status).toHaveBeenCalledWith(404);
+    });
+  });
+
+  describe("computeSyncPlan", () => {
+    it("categorizes and sorts all nominative sync buckets with deduplication", () => {
+      const plan = computeSyncPlan({
+        contactEmails: [
+          "ToAdd-B@example.com",
+          "toadd-a@example.com",
+          "synced@example.com",
+          "unsub@example.com",
+          "invalid-email",
+          "toadd-a@example.com",
+        ],
+        unsubscribedEmails: ["UNSUB@example.com", "unsub-ovh@example.com"],
+        ovhSubscribers: [
+          "synced@example.com",
+          "unsub-ovh@example.com",
+          "ovh-only-b@example.com",
+          "ovh-only-a@example.com",
+        ],
+      });
+
+      expect(plan.summary).toEqual({
+        toAddCount: 2,
+        toRemoveCount: 1,
+        ovhOnlyCount: 2,
+        ignoredUnsubscribedCount: 1,
+        invalidLocalContactsCount: 1,
+        alreadyInOvhCount: 1,
+      });
+      expect(plan.buckets).toEqual({
+        toAdd: ["toadd-a@example.com", "toadd-b@example.com"],
+        unsubscribedToRemove: ["unsub-ovh@example.com"],
+        ovhOnly: ["ovh-only-a@example.com", "ovh-only-b@example.com"],
+        ignoredUnsubscribed: ["unsub@example.com"],
+        invalidLocalContacts: ["invalid-email"],
+      });
     });
   });
 });

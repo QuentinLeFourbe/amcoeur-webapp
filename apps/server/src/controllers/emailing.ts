@@ -17,6 +17,9 @@ import type {
   PurgeUnsubscribedResponse,
   RemoveUnsubscribeResponse,
   RepatriateOvhSubscribersResponse,
+  SyncDryRunResponse,
+  SyncPreviewBuckets,
+  SyncSummary,
   UnsubscribeItem,
   UnsubscribesCounts,
 } from "@amcoeur/types";
@@ -26,6 +29,7 @@ import {
   bulkRemoveOvhSubscribersSchema,
   EmailBlockType,
   repatriateOvhSubscribersSchema,
+  syncOptionsSchema,
 } from "@amcoeur/types";
 import type { Request, Response } from "express";
 import fs from "fs";
@@ -1087,13 +1091,104 @@ export interface ExecuteSyncJobParams {
   mailingList: string;
   toAdd: string[];
   toRemove: string[];
+  toRepatriate?: string[];
 }
 
 /**
- * Exécute le job de synchronisation OVH en arrière-plan :
- * - Enregistre les erreurs individuelles par email dans failedItems
- * - Invalide le cache Redis une seule fois en fin de traitement
- * - Libère systématiquement le verrou de concurrence dans finally
+ * Computes deduplicated, sorted nominative sync buckets and summary counts
+ * across local Contacts, Unsubscribes, and current OVH subscribers.
+ */
+export const computeSyncPlan = (params: {
+  contactEmails: string[];
+  unsubscribedEmails: string[];
+  ovhSubscribers: string[];
+}): { summary: SyncSummary; buckets: SyncPreviewBuckets } => {
+  const unsubscribedSet = new Set(
+    params.unsubscribedEmails.map(normalizeEmail).filter(Boolean),
+  );
+
+  const seenOvh = new Set<string>();
+  const ovhList: string[] = [];
+  for (const rawEmail of params.ovhSubscribers) {
+    const normalized = normalizeEmail(rawEmail);
+    if (normalized && !seenOvh.has(normalized)) {
+      seenOvh.add(normalized);
+      ovhList.push(normalized);
+    }
+  }
+
+  const seenContacts = new Set<string>();
+  const ignoredUnsubscribed: string[] = [];
+  const invalidLocalContacts: string[] = [];
+  const toAdd: string[] = [];
+  let alreadyInOvhCount = 0;
+
+  for (const rawEmail of params.contactEmails) {
+    const normalized = normalizeEmail(rawEmail);
+    if (!normalized || seenContacts.has(normalized)) {
+      continue;
+    }
+    seenContacts.add(normalized);
+
+    if (unsubscribedSet.has(normalized)) {
+      ignoredUnsubscribed.push(normalized);
+      continue;
+    }
+
+    if (!isValidEmail(normalized)) {
+      invalidLocalContacts.push(normalized);
+      continue;
+    }
+
+    if (seenOvh.has(normalized)) {
+      alreadyInOvhCount++;
+    } else {
+      toAdd.push(normalized);
+    }
+  }
+
+  const unsubscribedToRemove: string[] = [];
+  const ovhOnly: string[] = [];
+
+  for (const email of ovhList) {
+    if (unsubscribedSet.has(email)) {
+      unsubscribedToRemove.push(email);
+    } else if (!seenContacts.has(email)) {
+      ovhOnly.push(email);
+    }
+  }
+
+  toAdd.sort((a, b) => a.localeCompare(b));
+  unsubscribedToRemove.sort((a, b) => a.localeCompare(b));
+  ovhOnly.sort((a, b) => a.localeCompare(b));
+  ignoredUnsubscribed.sort((a, b) => a.localeCompare(b));
+  invalidLocalContacts.sort((a, b) => a.localeCompare(b));
+
+  const buckets: SyncPreviewBuckets = {
+    toAdd,
+    unsubscribedToRemove,
+    ovhOnly,
+    ignoredUnsubscribed,
+    invalidLocalContacts,
+  };
+
+  const summary: SyncSummary = {
+    toAddCount: toAdd.length,
+    toRemoveCount: unsubscribedToRemove.length,
+    ovhOnlyCount: ovhOnly.length,
+    ignoredUnsubscribedCount: ignoredUnsubscribed.length,
+    invalidLocalContactsCount: invalidLocalContacts.length,
+    alreadyInOvhCount,
+  };
+
+  return { summary, buckets };
+};
+
+/**
+ * Executes the background OVH synchronization job:
+ * - Tracks per-email failures in `failedItems`
+ * - Invalidates Redis OVH cache once at batch end if OVH changed
+ * - Always releases the concurrency lock in `finally`
  */
 export const executeSyncJob = async ({
   jobId,
@@ -1101,14 +1196,16 @@ export const executeSyncJob = async ({
   mailingList,
   toAdd,
   toRemove,
+  toRepatriate = [],
 }: ExecuteSyncJobParams): Promise<void> => {
-  const totalActions = toAdd.length + toRemove.length;
+  const totalActions = toAdd.length + toRemove.length + toRepatriate.length;
   const failedItems: SyncFailedItem[] = [];
 
   try {
     await updateSyncJob(jobId, { status: "processing" });
     let added = 0;
     let removed = 0;
+    let repatriated = 0;
     let errors = 0;
     let processed = 0;
 
@@ -1128,7 +1225,14 @@ export const executeSyncJob = async ({
       } finally {
         processed++;
         if (processed % 5 === 0 || processed === totalActions) {
-          await updateSyncJob(jobId, { processed, added, removed, errors, failedItems });
+          await updateSyncJob(jobId, {
+            processed,
+            added,
+            removed,
+            repatriated,
+            errors,
+            failedItems,
+          });
         }
       }
     }
@@ -1149,12 +1253,51 @@ export const executeSyncJob = async ({
       } finally {
         processed++;
         if (processed % 5 === 0 || processed === totalActions) {
-          await updateSyncJob(jobId, { processed, added, removed, errors, failedItems });
+          await updateSyncJob(jobId, {
+            processed,
+            added,
+            removed,
+            repatriated,
+            errors,
+            failedItems,
+          });
         }
       }
     }
 
-    // Une seule invalidation du cache OVH à la fin du lot si des modifications ont eu lieu
+    for (const email of toRepatriate) {
+      try {
+        const normalized = normalizeEmail(email);
+        if (!isValidEmail(normalized)) {
+          throw new Error("Format d'email invalide");
+        }
+        await Contact.findOneAndUpdate(
+          { email: normalized },
+          { $setOnInsert: { email: normalized } },
+          { upsert: true, new: true },
+        );
+        repatriated++;
+      } catch (error) {
+        const reason = extractErrorMessage(error);
+        logger.error(`Sync error (REPATRIATE) for ${email}:`, error);
+        errors++;
+        failedItems.push({ email, action: "repatriate", reason });
+      } finally {
+        processed++;
+        if (processed % 5 === 0 || processed === totalActions) {
+          await updateSyncJob(jobId, {
+            processed,
+            added,
+            removed,
+            repatriated,
+            errors,
+            failedItems,
+          });
+        }
+      }
+    }
+
+    // Single OVH Redis cache invalidation at batch end if OVH changed
     if (added > 0 || removed > 0) {
       await invalidateMailingListCache(domain, mailingList);
     }
@@ -1163,12 +1306,13 @@ export const executeSyncJob = async ({
       status: "completed",
       processed,
       added,
-      errors,
       removed,
+      repatriated,
+      errors,
       failedItems,
     });
     logger.info(
-      `Sync job ${jobId} completed: ${added} added, ${removed} removed, ${errors} errors.`,
+      `Sync job ${jobId} completed: ${added} added, ${removed} removed, ${repatriated} repatriated, ${errors} errors.`,
     );
   } catch (err: unknown) {
     const errorMessage = extractErrorMessage(err);
@@ -1184,7 +1328,7 @@ export const executeSyncJob = async ({
 };
 
 /**
- * Synchronize local database with OVH mailing list
+ * Synchronize local database with OVH mailing list (supports nominative dry-run preview & composable actions).
  */
 export const syncWithOVH = async (req: Request, res: Response) => {
   try {
@@ -1192,59 +1336,52 @@ export const syncWithOVH = async (req: Request, res: Response) => {
     const mailingList = process.env.OVH_MAILING_LIST || "amcoeur";
     const dryRun = req.query.dryRun === "true";
 
-    logger.info(`Starting ${dryRun ? "sync preview" : "sync"} for domain: ${domain}, list: ${mailingList}`);
-    
-    const contacts = await Contact.find();
-    
-    const unsubscribes = await Unsubscribe.find().select("email");
-    const unsubscribedEmails = new Set(unsubscribes.map(u => u.email.toLowerCase().trim()));
-
-    // Lecture fraîche systématique depuis OVH pour ne pas travailler sur un cache périmé
-    const { subscribers: currentOVHSubscribers, fetchedAt } =
-      await getMailingListSubscribersWithMeta(domain, mailingList, {
-        forceRefresh: true,
-      });
-    const ovhEmails = new Set(currentOVHSubscribers.map(e => e.toLowerCase().trim()));
-
-    const isValidEmail = (email: string) => {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-      return emailRegex.test(email);
-    };
-
-    const ignoredContacts = contacts.filter(c => 
-      unsubscribedEmails.has(c.email.toLowerCase().trim())
-    );
-    const ignoredUnsubscribedCount = ignoredContacts.length;
-
-    const activeLocalContacts = contacts.filter(c => {
-      const email = c.email.toLowerCase().trim();
-      return !unsubscribedEmails.has(email) && isValidEmail(email);
-    });
-
-    const alreadyInOvhCount = activeLocalContacts.filter(c => 
-      ovhEmails.has(c.email.toLowerCase().trim())
-    ).length;
-
-    const toAdd = activeLocalContacts.filter(c => 
-      !ovhEmails.has(c.email.toLowerCase().trim())
-    );
-
-    const toRemove = currentOVHSubscribers.filter(email => 
-      unsubscribedEmails.has(email.toLowerCase().trim())
-    );
-
-    if (dryRun) {
-      return res.status(200).json({
-        message: "Aperçu de la synchronisation",
-        fetchedAt,
-        summary: {
-          toAddCount: toAdd.length,
-          toRemoveCount: toRemove.length,
-          ignoredUnsubscribedCount,
-          alreadyInOvhCount,
-        }
+    const parsedOptions = syncOptionsSchema.safeParse(req.body ?? {});
+    if (!parsedOptions.success) {
+      return res.status(400).json({
+        message:
+          parsedOptions.error.issues[0]?.message ||
+          "Options de synchronisation invalides",
       });
     }
+    const options = parsedOptions.data;
+
+    logger.info(
+      `Starting ${dryRun ? "sync preview" : "sync"} for domain: ${domain}, list: ${mailingList}`,
+    );
+
+    const [contacts, unsubscribes, ovhResult] = await Promise.all([
+      Contact.find(),
+      Unsubscribe.find().select("email"),
+      // Always force a fresh OVH fetch so sync never runs on stale cache
+      getMailingListSubscribersWithMeta(domain, mailingList, {
+        forceRefresh: true,
+      }),
+    ]);
+
+    const { summary, buckets } = computeSyncPlan({
+      contactEmails: contacts.map((c) => c.email),
+      unsubscribedEmails: unsubscribes.map((u) => u.email),
+      ovhSubscribers: ovhResult.subscribers,
+    });
+
+    if (dryRun) {
+      const previewResponse: SyncDryRunResponse = {
+        message: "Aperçu de la synchronisation",
+        fetchedAt: ovhResult.fetchedAt,
+        summary,
+        buckets,
+      };
+      return res.status(200).json(previewResponse);
+    }
+
+    const toAdd = options.addLocalContacts ? buckets.toAdd : [];
+    const toRemove = [
+      ...(options.removeUnsubscribed ? buckets.unsubscribedToRemove : []),
+      ...(options.ovhOnlyAction === "remove_from_ovh" ? buckets.ovhOnly : []),
+    ];
+    const toRepatriate =
+      options.ovhOnlyAction === "repatriate_to_local" ? buckets.ovhOnly : [];
 
     const jobId = uuidv4();
     const lockAcquired = await acquireSyncLock(jobId);
@@ -1256,7 +1393,7 @@ export const syncWithOVH = async (req: Request, res: Response) => {
       });
     }
 
-    const totalActions = toAdd.length + toRemove.length;
+    const totalActions = toAdd.length + toRemove.length + toRepatriate.length;
     try {
       await createSyncJob(jobId, totalActions);
     } catch (err) {
@@ -1268,8 +1405,9 @@ export const syncWithOVH = async (req: Request, res: Response) => {
       jobId,
       domain,
       mailingList,
-      toAdd: toAdd.map((c) => c.email),
+      toAdd,
       toRemove,
+      toRepatriate,
     });
 
     return res.status(202).json({
