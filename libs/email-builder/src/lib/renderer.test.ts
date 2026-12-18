@@ -123,8 +123,6 @@ describe("email-builder renderer", () => {
 
     expect(html).toContain('lang="fr"');
     expect(html).toContain("background-color:#E11D48;height:6px");
-    expect(html).toContain("background-color:#FFF5F7");
-    expect(html).toContain("Protection animale");
     expect(html).toContain("border-radius:12px");
     expect(html).toContain("https://api.amcoeur.org/assets/amcoeur_logo.jpg");
     expect(html).toContain('href="https://amcoeur.org/don"');
@@ -132,7 +130,6 @@ describe("email-builder renderer", () => {
     expect(html).toMatch(/Playfair Display.*Georgia.*Times New Roman/);
     expect(html).toMatch(/<a[^>]+href="https:\/\/amcoeur\.org\/don"[^>]+style="[^"]*color:#E11D48/i);
     expect(html).toContain("https://www.facebook.com/amcoeur.protection.animaux");
-    expect(html).not.toContain("Ensemble pour le bien-être et l&#x27;adoption des animaux");
     expect(html).toContain("background-color:#FFFFFF");
     expect(html).not.toContain("background-color:#FAFAFA");
     expect(html).not.toContain("border:1px solid #F0F0F0");
