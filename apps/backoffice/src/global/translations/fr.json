@@ -66,6 +66,8 @@
       "title": "Abonnés de la liste OVH",
       "description": "{{count}} abonné(s) actuellement enregistré(s) sur {{list}}.",
       "exportButton": "Exporter CSV",
+      "exportingButton": "Export...",
+      "exportError": "Impossible d'exporter les contacts locaux pour le moment.",
       "exportFilteredButton": "Exporter la vue filtrée (CSV)",
       "addButton": "Ajouter un abonné",
       "searchPlaceholder": "Rechercher par email, prénom ou nom...",
@@ -187,6 +189,11 @@
       }
     },
     "syncCenter": {
+      "sectionTitle": "Centre de synchronisation OVH",
+      "sectionDescription": "Analysez les écarts entre votre base de contacts locale, la liste OVH et les désinscriptions, puis sélectionnez les actions à exécuter.",
+      "prepareButton": "1. Préparer la synchronisation OVH",
+      "analyzing": "Analyse en cours...",
+      "genericError": "Erreur lors de la synchronisation avec OVH.",
       "previewTitle": "Résultat de l'analyse (lecture fraîche OVH)",
       "alreadySynced": "Déjà synchronisés sur OVH",
       "buckets": {
@@ -249,6 +256,8 @@
       "importButton": "Importer (CSV/Excel)",
       "importingButton": "Importation en cours...",
       "exportButton": "Exporter CSV",
+      "exportingButton": "Export...",
+      "exportError": "Impossible d'exporter les contacts locaux pour le moment.",
       "resultsCount": "{{count}} contact(s) affiché(s)",
       "empty": "Aucun contact local ne correspond à ces critères.",
       "loadError": "Impossible de charger les contacts locaux pour le moment.",
