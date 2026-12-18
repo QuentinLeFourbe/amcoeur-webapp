@@ -1,16 +1,19 @@
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { css, cx } from "../../../styled-system/css";
+import { css } from "../../../styled-system/css";
 import Modal from "../../global/components/molecules/Modal/Modal";
 
 type RemoveOvhSubscribersModalProps = {
   emails: string[];
   isLoading: boolean;
   onClose: () => void;
-  onConfirm: (addToUnsubscribes: boolean) => void;
+  onConfirm: () => void;
 };
 
+/**
+ * Confirmation modal before unsubscribing one or more OVH mailing-list addresses.
+ * Always removes the selected emails from OVH and adds them to the RGPD blacklist.
+ */
 export const RemoveOvhSubscribersModal = ({
   emails,
   isLoading,
@@ -18,14 +21,6 @@ export const RemoveOvhSubscribersModal = ({
   onConfirm,
 }: RemoveOvhSubscribersModalProps) => {
   const { t } = useTranslation();
-  const [addToUnsubscribes, setAddToUnsubscribes] = useState(false);
-
-  // Reset mode to OVH-only whenever a new removal target is opened
-  useEffect(() => {
-    if (emails.length > 0) {
-      setAddToUnsubscribes(false);
-    }
-  }, [emails]);
 
   const isVisible = emails.length > 0;
   const title =
@@ -38,7 +33,7 @@ export const RemoveOvhSubscribersModal = ({
       isVisible={isVisible}
       onClose={onClose}
       title={title}
-      onConfirm={() => onConfirm(addToUnsubscribes)}
+      onConfirm={onConfirm}
       confirmText={t("emailing.ovhPage.removeModal.confirm")}
       variant="danger"
       isLoading={isLoading}
@@ -56,45 +51,10 @@ export const RemoveOvhSubscribersModal = ({
           </ul>
         )}
 
-        <div className={optionsGroupStyle} role="radiogroup">
-          <label
-            className={cx(
-              optionCardStyle,
-              !addToUnsubscribes && optionCardActiveStyle,
-            )}
-          >
-            <input
-              type="radio"
-              name="ovh-remove-mode"
-              checked={!addToUnsubscribes}
-              onChange={() => setAddToUnsubscribes(false)}
-              disabled={isLoading}
-            />
-            <div className={optionTextStyle}>
-              <strong>{t("emailing.ovhPage.removeModal.ovhOnlyTitle")}</strong>
-              <span>{t("emailing.ovhPage.removeModal.ovhOnlyDesc")}</span>
-            </div>
-          </label>
-
-          <label
-            className={cx(
-              optionCardStyle,
-              addToUnsubscribes && optionCardDangerActiveStyle,
-            )}
-          >
-            <input
-              type="radio"
-              name="ovh-remove-mode"
-              checked={addToUnsubscribes}
-              onChange={() => setAddToUnsubscribes(true)}
-              disabled={isLoading}
-            />
-            <div className={optionTextStyle}>
-              <strong>{t("emailing.ovhPage.removeModal.blacklistTitle")}</strong>
-              <span>{t("emailing.ovhPage.removeModal.blacklistDesc")}</span>
-            </div>
-          </label>
-        </div>
+        <p className={descriptionStyle}>
+          {t("emailing.ovhPage.removeModal.description")}
+        </p>
+        <p className={hintStyle}>{t("emailing.ovhPage.removeModal.hint")}</p>
       </div>
     </Modal>
   );
@@ -103,7 +63,7 @@ export const RemoveOvhSubscribersModal = ({
 const contentStyle = css({
   display: "flex",
   flexDirection: "column",
-  gap: "1rem",
+  gap: "0.9rem",
 });
 
 const singleEmailBoxStyle = css({
@@ -138,53 +98,14 @@ const emailItemStyle = css({
   wordBreak: "break-all",
 });
 
-const optionsGroupStyle = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.75rem",
+const descriptionStyle = css({
+  fontSize: "sm",
+  color: "rgba(255, 255, 255, 0.85)",
+  lineHeight: "snug",
 });
 
-const optionCardStyle = css({
-  display: "flex",
-  alignItems: "flex-start",
-  gap: "0.75rem",
-  padding: "0.9rem 1rem",
-  borderRadius: "12px",
-  border: "1px solid rgba(255, 255, 255, 0.1)",
-  backgroundColor: "rgba(255, 255, 255, 0.03)",
-  cursor: "pointer",
-  transition: "all 0.2s",
-  "& input": {
-    marginTop: "3px",
-    accentColor: "#e11d48",
-    cursor: "pointer",
-  },
-  "&:hover": {
-    backgroundColor: "rgba(255, 255, 255, 0.06)",
-  },
-});
-
-const optionCardActiveStyle = css({
-  borderColor: "rgba(255, 255, 255, 0.35)",
-  backgroundColor: "rgba(255, 255, 255, 0.08)",
-});
-
-const optionCardDangerActiveStyle = css({
-  borderColor: "rgba(239, 68, 68, 0.55)",
-  backgroundColor: "rgba(239, 68, 68, 0.12)",
-});
-
-const optionTextStyle = css({
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.25rem",
-  "& strong": {
-    color: "white",
-    fontSize: "sm",
-  },
-  "& span": {
-    color: "rgba(255, 255, 255, 0.65)",
-    fontSize: "xs",
-    lineHeight: "snug",
-  },
+const hintStyle = css({
+  fontSize: "xs",
+  color: "rgba(255, 255, 255, 0.5)",
+  lineHeight: "snug",
 });

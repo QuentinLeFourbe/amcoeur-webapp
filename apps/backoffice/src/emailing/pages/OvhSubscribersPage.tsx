@@ -5,8 +5,8 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Trash2,
   UserPlus,
+  UserX,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -187,7 +187,7 @@ function OvhSubscribersPage() {
     });
   };
 
-  const handleConfirmRemove = (addToUnsubscribes: boolean) => {
+  const handleConfirmRemove = () => {
     if (!removeTarget || removeTarget.emails.length === 0) {
       return;
     }
@@ -195,7 +195,7 @@ function OvhSubscribersPage() {
     if (removeTarget.mode === "single") {
       const targetEmail = removeTarget.emails[0];
       removeSingleMutation.mutate(
-        { email: targetEmail, addToUnsubscribes },
+        { email: targetEmail, addToUnsubscribes: true },
         {
           onSuccess: () => {
             setRemoveTarget(null);
@@ -206,11 +206,9 @@ function OvhSubscribersPage() {
             });
             setFeedback({
               tone: "success",
-              message: addToUnsubscribes
-                ? t("emailing.ovhPage.feedback.removedAndBlacklisted", {
-                    count: 1,
-                  })
-                : t("emailing.ovhPage.feedback.removed", { count: 1 }),
+              message: t("emailing.ovhPage.feedback.removedAndBlacklisted", {
+                count: 1,
+              }),
             });
           },
           onError: () => {
@@ -226,21 +224,16 @@ function OvhSubscribersPage() {
     }
 
     bulkRemoveMutation.mutate(
-      { emails: removeTarget.emails, addToUnsubscribes },
+      { emails: removeTarget.emails, addToUnsubscribes: true },
       {
         onSuccess: (result) => {
           setRemoveTarget(null);
           setSelectedByEmail({});
-          const mainMessage = addToUnsubscribes
-            ? t("emailing.ovhPage.feedback.removedAndBlacklisted", {
-                count: result.removedCount,
-              })
-            : t("emailing.ovhPage.feedback.removed", {
-                count: result.removedCount,
-              });
           setFeedback({
             tone: result.failed.length > 0 ? "warning" : "success",
-            message: mainMessage,
+            message: t("emailing.ovhPage.feedback.removedAndBlacklisted", {
+              count: result.removedCount,
+            }),
             detail:
               result.failed.length > 0
                 ? t("emailing.ovhPage.feedback.removePartialFailed", {
@@ -446,7 +439,7 @@ function OvhSubscribersPage() {
                 }
                 disabled={isRemovePending}
               >
-                <Trash2 size={16} className={css({ marginRight: "0.4rem" })} />
+                <UserX size={16} className={css({ marginRight: "0.4rem" })} />
                 {t("emailing.ovhPage.bulkBar.remove", {
                   count: selectedEmails.length,
                 })}
@@ -586,11 +579,11 @@ function OvhSubscribersPage() {
                                 })
                               }
                               className={removeRowButtonStyle}
-                              title={t("emailing.ovhPage.actions.removeTitle")}
-                              aria-label={t("emailing.ovhPage.actions.removeTitle")}
+                              title={t("emailing.ovhPage.actions.unsubscribeTitle")}
+                              aria-label={t("emailing.ovhPage.actions.unsubscribeTitle")}
                               disabled={isRemovePending}
                             >
-                              <Trash2 size={16} />
+                              <UserX size={16} />
                             </button>
                           </div>
                         </td>

@@ -111,7 +111,7 @@ describe("OvhSubscribersPage", () => {
     expect(screen.getByText("Synchronisé")).toBeTruthy();
   });
 
-  it("supports bulk selection and explicit OVH-only vs blacklist removal choice", async () => {
+  it("supports bulk selection and confirms OVH removal + RGPD blacklisting without OVH-only option", async () => {
     vi.mocked(contactApi.bulkRemoveOvhSubscribers).mockResolvedValue({
       message: "Suppression en lot terminée",
       removedCount: 2,
@@ -133,14 +133,11 @@ describe("OvhSubscribersPage", () => {
 
     expect(screen.getByText("2 abonné(s) sélectionné(s)")).toBeTruthy();
 
-    fireEvent.click(screen.getByText("Retirer d'OVH (2)"));
-    expect(await screen.findByText("Retirer 2 abonné(s) d'OVH")).toBeTruthy();
+    fireEvent.click(screen.getByText("Désinscrire (2)"));
+    expect(await screen.findByText("Désinscrire 2 abonné(s)")).toBeTruthy();
+    expect(screen.queryByText("Retirer uniquement d'OVH")).toBeNull();
 
-    // Switch from default OVH-only mode to blacklist mode
-    fireEvent.click(
-      screen.getByText("Retirer d'OVH et ajouter aux désinscrits"),
-    );
-    fireEvent.click(screen.getByText("Confirmer le retrait"));
+    fireEvent.click(screen.getByText("Confirmer la désinscription"));
 
     await waitFor(() => {
       expect(contactApi.bulkRemoveOvhSubscribers).toHaveBeenCalledWith({
@@ -152,6 +149,33 @@ describe("OvhSubscribersPage", () => {
     expect(
       await screen.findByText(
         "2 abonné(s) retiré(s) d'OVH et ajouté(s) aux désinscrits.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("unsubscribes a single OVH subscriber row via UserX button and confirmation modal", async () => {
+    vi.mocked(contactApi.removeSubscriber).mockResolvedValue("ok");
+
+    renderPage();
+
+    const unsubscribeButtons = await screen.findAllByLabelText(
+      "Désinscrire (retirer d'OVH et ajouter à la liste noire)",
+    );
+    fireEvent.click(unsubscribeButtons[0]);
+
+    expect(await screen.findByText("Désinscrire un abonné")).toBeTruthy();
+    fireEvent.click(screen.getByText("Confirmer la désinscription"));
+
+    await waitFor(() => {
+      expect(contactApi.removeSubscriber).toHaveBeenCalledWith(
+        "unsub@example.com",
+        true,
+      );
+    });
+
+    expect(
+      await screen.findByText(
+        "1 abonné(s) retiré(s) d'OVH et ajouté(s) aux désinscrits.",
       ),
     ).toBeTruthy();
   });

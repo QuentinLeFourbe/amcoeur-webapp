@@ -11,6 +11,8 @@ import {
   Search,
   Trash2,
   Users2,
+  UserX,
+  X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,6 +30,7 @@ import { exportContacts } from "../api/contact";
 import { ContactFormModal } from "../components/ContactFormModal";
 import { ContactImportModal } from "../components/ContactImportModal";
 import {
+  useAddUnsubscribe,
   useDeleteContact,
   useGetContacts,
   useImportContacts,
@@ -74,6 +77,12 @@ function ContactsDashboard() {
   );
   const [contactToDelete, setContactToDelete] =
     useState<EnrichedContact | null>(null);
+  const [contactToUnsubscribe, setContactToUnsubscribe] =
+    useState<EnrichedContact | null>(null);
+  const [unsubscribeFeedback, setUnsubscribeFeedback] = useState<{
+    tone: "success" | "warning" | "error";
+    message: string;
+  } | null>(null);
 
   // Import report expandable toggles
   const [showBlacklistedDetails, setShowBlacklistedDetails] = useState(false);
@@ -91,6 +100,7 @@ function ContactsDashboard() {
 
   const importMutation = useImportContacts();
   const deleteMutation = useDeleteContact();
+  const addUnsubscribeMutation = useAddUnsubscribe();
 
   useEffect(() => {
     setCurrentPage(1);
@@ -135,6 +145,51 @@ function ContactsDashboard() {
         onSuccess: () => setContactToDelete(null),
       });
     }
+  };
+
+  const handleConfirmUnsubscribe = () => {
+    if (!contactToUnsubscribe) {
+      return;
+    }
+
+    addUnsubscribeMutation.mutate(
+      { email: contactToUnsubscribe.email },
+      {
+        onSuccess: (response) => {
+          setContactToUnsubscribe(null);
+          if (response.alreadyUnsubscribed && !response.removedFromOvh) {
+            setUnsubscribeFeedback({
+              tone: "warning",
+              message: t(
+                "emailing.contactsPage.unsubscribeFeedback.alreadyUnsubscribed",
+                { email: response.email },
+              ),
+            });
+            return;
+          }
+          setUnsubscribeFeedback({
+            tone: "success",
+            message: response.removedFromOvh
+              ? t(
+                  "emailing.contactsPage.unsubscribeFeedback.successWithOvh",
+                  { email: response.email },
+                )
+              : t("emailing.contactsPage.unsubscribeFeedback.success", {
+                  email: response.email,
+                }),
+          });
+        },
+        onError: () => {
+          setContactToUnsubscribe(null);
+          setUnsubscribeFeedback({
+            tone: "error",
+            message: t(
+              "emailing.contactsPage.unsubscribeFeedback.genericError",
+            ),
+          });
+        },
+      },
+    );
   };
 
   const items = contactsData?.data ?? [];
@@ -399,6 +454,28 @@ function ContactsDashboard() {
           </div>
         )}
 
+        {unsubscribeFeedback && (
+          <div
+            role={unsubscribeFeedback.tone === "error" ? "alert" : "status"}
+            className={cx(
+              feedbackBannerStyle,
+              unsubscribeFeedback.tone === "success" && feedbackSuccessStyle,
+              unsubscribeFeedback.tone === "warning" && feedbackWarningStyle,
+              unsubscribeFeedback.tone === "error" && feedbackErrorStyle,
+            )}
+          >
+            <strong>{unsubscribeFeedback.message}</strong>
+            <button
+              type="button"
+              onClick={() => setUnsubscribeFeedback(null)}
+              className={dismissButtonStyle}
+              aria-label="Fermer"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
+
         {/* Contacts table / loading / error / empty */}
         {isPendingContacts ? (
           <div className={loadingWrapperStyle}>
@@ -447,7 +524,7 @@ function ContactsDashboard() {
                     <th>{t("emailing.contactsPage.columns.city")}</th>
                     <th>{t("emailing.contactsPage.columns.mailingStatus")}</th>
                     <th>{t("emailing.contactsPage.columns.createdAt")}</th>
-                    <th style={{ width: "96px" }}>
+                    <th style={{ width: "124px" }}>
                       {t("emailing.contactsPage.columns.actions")}
                     </th>
                   </tr>
@@ -487,6 +564,22 @@ function ContactsDashboard() {
                           >
                             <Pencil size={16} />
                           </button>
+                          {contact.mailingStatus !== "unsubscribed" && (
+                            <button
+                              type="button"
+                              onClick={() => setContactToUnsubscribe(contact)}
+                              className={unsubscribeButtonStyle}
+                              title={t(
+                                "emailing.contactsPage.actions.unsubscribeTitle",
+                              )}
+                              aria-label={t(
+                                "emailing.contactsPage.actions.unsubscribeTitle",
+                              )}
+                              disabled={addUnsubscribeMutation.isPending}
+                            >
+                              <UserX size={16} />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setContactToDelete(contact)}
@@ -553,6 +646,25 @@ function ContactsDashboard() {
         </p>
         <p className={css({ marginTop: "0.5rem", fontSize: "xs", color: "rgba(255,255,255,0.45)" })}>
           {t("emailing.contactsPage.deleteModal.hint")}
+        </p>
+      </Modal>
+
+      <Modal
+        isVisible={Boolean(contactToUnsubscribe)}
+        onClose={() => setContactToUnsubscribe(null)}
+        title={t("emailing.contactsPage.unsubscribeModal.title")}
+        onConfirm={handleConfirmUnsubscribe}
+        confirmText={t("emailing.contactsPage.unsubscribeModal.confirm")}
+        variant="danger"
+        isLoading={addUnsubscribeMutation.isPending}
+      >
+        <p>
+          {t("emailing.contactsPage.unsubscribeModal.body", {
+            email: contactToUnsubscribe?.email ?? "",
+          })}
+        </p>
+        <p className={css({ marginTop: "0.5rem", fontSize: "xs", color: "rgba(255,255,255,0.55)" })}>
+          {t("emailing.contactsPage.unsubscribeModal.hint")}
         </p>
       </Modal>
     </Card>
@@ -783,6 +895,47 @@ const errorBannerStyle = css({
   borderRadius: "10px",
 });
 
+const feedbackBannerStyle = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "1rem",
+  padding: "0.85rem 1rem",
+  borderRadius: "12px",
+  fontSize: "sm",
+  border: "1px solid transparent",
+});
+
+const feedbackSuccessStyle = css({
+  backgroundColor: "rgba(16, 185, 129, 0.12)",
+  borderColor: "rgba(16, 185, 129, 0.35)",
+  color: "#a7f3d0",
+});
+
+const feedbackWarningStyle = css({
+  backgroundColor: "rgba(245, 158, 11, 0.12)",
+  borderColor: "rgba(245, 158, 11, 0.35)",
+  color: "#fde68a",
+});
+
+const feedbackErrorStyle = css({
+  backgroundColor: "rgba(239, 68, 68, 0.12)",
+  borderColor: "rgba(239, 68, 68, 0.35)",
+  color: "#fca5a5",
+});
+
+const dismissButtonStyle = css({
+  background: "transparent",
+  border: "none",
+  color: "inherit",
+  cursor: "pointer",
+  padding: "4px",
+  opacity: 0.75,
+  "&:hover": {
+    opacity: 1,
+  },
+});
+
 const loadingWrapperStyle = css({
   display: "flex",
   justifyContent: "center",
@@ -861,6 +1014,24 @@ const editButtonStyle = css({
   "&:hover": {
     color: "white",
     backgroundColor: "rgba(255, 255, 255, 0.1)",
+  },
+});
+
+const unsubscribeButtonStyle = css({
+  background: "transparent",
+  border: "none",
+  color: "rgba(251, 191, 36, 0.75)",
+  cursor: "pointer",
+  padding: "6px",
+  borderRadius: "6px",
+  transition: "all 0.2s",
+  "&:hover": {
+    color: "#fbbf24",
+    backgroundColor: "rgba(245, 158, 11, 0.15)",
+  },
+  "&:disabled": {
+    opacity: 0.4,
+    cursor: "not-allowed",
   },
 });
 
