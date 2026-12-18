@@ -1,6 +1,10 @@
 import * as React from 'react';
-import { Section, Row, Column, Img, Text } from '@react-email/components';
-import { ImageBlock, ImageDisplaySizePreset } from '../types';
+import { Section, Row, Column, Img, Link, Text } from '@react-email/components';
+import {
+  ImageBlock,
+  ImageClickActionMode,
+  ImageDisplaySizePreset,
+} from '../types';
 
 const SLOT_WIDTH_BY_LAYOUT: Record<ImageBlock['layout'], number> = {
   single: 536,
@@ -29,6 +33,36 @@ export const resolveImageDisplaySize = (
   return typeof maxHeight === 'number' ? 'custom' : 'full';
 };
 
+const isSafeHttpUrl = (value: string | undefined): value is string => {
+  if (!value) {
+    return false;
+  }
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Resolves the click target URL for an image block while rejecting unsafe schemes
+ * (`javascript:`, `data:`) and browser-only `blob:` URLs.
+ */
+export const resolveImageHref = (
+  url: string,
+  clickAction?: ImageClickActionMode,
+  linkUrl?: string,
+): string | undefined => {
+  if (clickAction === 'link') {
+    return isSafeHttpUrl(linkUrl) ? linkUrl.trim() : undefined;
+  }
+  if (clickAction === 'zoom') {
+    return isSafeHttpUrl(url) ? url.trim() : undefined;
+  }
+  return undefined;
+};
+
 /**
  * Properties for the SingleImage component.
  */
@@ -45,14 +79,20 @@ interface SingleImageProps {
   maxHeight?: number;
   /** Optional italicized label shown under the image */
   caption?: string;
+  /** Optional click action mode (`none`, `zoom`, `link`) */
+  clickAction?: ImageClickActionMode;
+  /** Optional custom redirection URL used when `clickAction` is `link` */
+  linkUrl?: string;
+  /** Whether to show a zoom/print helper text below zoomable images */
+  showZoomHint?: boolean;
 }
 
 /**
- * Renders an individual image with its optional caption and preset/height constraints.
+ * Renders an individual image with its optional caption, click link, and preset/height constraints.
  * Uses Outlook-safe HTML width attributes and omits explicit height attributes so
  * images never stretch or clip disproportionately across email clients.
  *
- * @param props - Image source, layout, display size, and caption
+ * @param props - Image source, layout, display size, link action, and caption
  * @returns A styled container with the image and its caption
  */
 const SingleImage = ({
@@ -62,10 +102,16 @@ const SingleImage = ({
   displaySize,
   maxHeight,
   caption,
+  clickAction,
+  linkUrl,
+  showZoomHint,
 }: SingleImageProps) => {
   const effectiveDisplaySize = resolveImageDisplaySize(displaySize, maxHeight);
   const slotWidth = SLOT_WIDTH_BY_LAYOUT[layout];
   const isFullWidth = effectiveDisplaySize === 'full';
+  const resolvedHref = resolveImageHref(url, clickAction, linkUrl);
+  const shouldRenderZoomHint =
+    clickAction === 'zoom' && Boolean(showZoomHint) && Boolean(resolvedHref);
 
   const resolvedMaxHeight =
     effectiveDisplaySize === 'medium' || effectiveDisplaySize === 'small'
@@ -75,6 +121,51 @@ const SingleImage = ({
           ? maxHeight
           : DEFAULT_CUSTOM_MAX_HEIGHT
         : undefined;
+
+  const imageElement = url ? (
+    isFullWidth ? (
+      <Img
+        src={url}
+        alt={alt || ''}
+        width={slotWidth}
+        style={{
+          display: 'block',
+          width: '100%',
+          maxWidth: '100%',
+          height: 'auto',
+        }}
+      />
+    ) : (
+      <Img
+        src={url}
+        alt={alt || ''}
+        style={{
+          display: 'block',
+          width: 'auto',
+          maxWidth: '100%',
+          height: 'auto',
+          maxHeight: `${resolvedMaxHeight}px`,
+          objectFit: 'contain' as const,
+        }}
+      />
+    )
+  ) : (
+    <div style={placeholderStyle} />
+  );
+
+  const linkedImageElement =
+    url && resolvedHref ? (
+      <Link
+        href={resolvedHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        style={linkWrapperStyle}
+      >
+        {imageElement}
+      </Link>
+    ) : (
+      imageElement
+    );
 
   return (
     <div style={{ marginBottom: '10px', width: '100%', textAlign: 'center' }}>
@@ -98,38 +189,21 @@ const SingleImage = ({
               }
         }
       >
-        {url ? (
-          isFullWidth ? (
-            <Img
-              src={url}
-              alt={alt || ''}
-              width={slotWidth}
-              style={{
-                display: 'block',
-                width: '100%',
-                maxWidth: '100%',
-                height: 'auto',
-              }}
-            />
-          ) : (
-            <Img
-              src={url}
-              alt={alt || ''}
-              style={{
-                display: 'block',
-                width: 'auto',
-                maxWidth: '100%',
-                height: 'auto',
-                maxHeight: `${resolvedMaxHeight}px`,
-                objectFit: 'contain' as const,
-              }}
-            />
-          )
-        ) : (
-          <div style={placeholderStyle} />
-        )}
+        {linkedImageElement}
       </div>
       {caption && <Text style={captionStyle}>{caption}</Text>}
+      {shouldRenderZoomHint && resolvedHref && (
+        <Text style={zoomHintStyle}>
+          <Link
+            href={resolvedHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={zoomHintLinkStyle}
+          >
+            Cliquer sur l&apos;affiche pour l&apos;agrandir / l&apos;imprimer
+          </Link>
+        </Text>
+      )}
     </div>
   );
 };
@@ -154,6 +228,9 @@ export const BlockImage = ({ layout, images }: ImageBlock) => {
               displaySize={img.displaySize}
               maxHeight={img.maxHeight}
               caption={img.caption}
+              clickAction={img.clickAction}
+              linkUrl={img.linkUrl}
+              showZoomHint={img.showZoomHint}
             />
           </Column>
         ))}
@@ -179,4 +256,23 @@ const captionStyle = {
   textAlign: 'center' as const,
   marginTop: '4px',
   fontFamily: 'Roboto, sans-serif',
+};
+
+const linkWrapperStyle = {
+  display: 'block',
+  textDecoration: 'none',
+};
+
+const zoomHintStyle = {
+  fontSize: '11px',
+  color: '#6b7280',
+  textAlign: 'center' as const,
+  marginTop: '4px',
+  marginBottom: '0px',
+  fontFamily: 'Roboto, sans-serif',
+};
+
+const zoomHintLinkStyle = {
+  color: '#6b7280',
+  textDecoration: 'underline',
 };

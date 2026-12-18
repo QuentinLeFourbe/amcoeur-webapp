@@ -371,6 +371,12 @@
         "imagesWarning": "Certaines images n'ont pas pu être reprises : rattachez-les de nouveau avant l'envoi."
       },
       "imageBlock": {
+        "slotTitle": "Image {{index}}",
+        "dropzoneHint": "Glisser-déposer une image ici ou cliquer pour choisir",
+        "dropzoneActive": "Déposer l'image ici",
+        "replaceButton": "Remplacer",
+        "removeButton": "Supprimer l'image",
+        "previewAlt": "Aperçu de l'image {{index}}",
         "sizeLabel": "Taille d'affichage",
         "maxHeightLabel": "Hauteur max (px)",
         "sizes": {
@@ -378,7 +384,16 @@
           "medium": "Moyenne (350 px)",
           "small": "Petite (200 px)",
           "custom": "Personnalisée"
-        }
+        },
+        "clickActionLabel": "Action au clic",
+        "clickActions": {
+          "none": "Aucune (image statique)",
+          "zoom": "Ouvrir en grand (zoom / impression)",
+          "link": "Lien personnalisé (https://...)"
+        },
+        "linkUrlLabel": "Lien de redirection",
+        "linkUrlPlaceholder": "https://www.helloasso.com/...",
+        "showZoomHintLabel": "Afficher l'aide sous l'affiche (cliquer pour agrandir / imprimer)"
       },
       "modal": {
         "title": "Confirmation d'envoi",

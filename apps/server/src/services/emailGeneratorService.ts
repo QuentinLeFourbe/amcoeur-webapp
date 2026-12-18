@@ -41,7 +41,10 @@ export const generateEmailHtml = async (
               alt: img.caption || '',
               displaySize: img.displaySize,
               maxHeight: img.maxHeight,
-              caption: img.caption
+              caption: img.caption,
+              clickAction: img.clickAction,
+              linkUrl: img.linkUrl,
+              showZoomHint: img.showZoomHint,
             }))
           };
         default:

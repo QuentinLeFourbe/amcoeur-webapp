@@ -20,6 +20,29 @@ export enum ImageDisplaySize {
   CUSTOM = "custom",
 }
 
+export enum ImageClickAction {
+  NONE = "none",
+  ZOOM = "zoom",
+  LINK = "link",
+}
+
+const isValidHttpUrl = (value: string): boolean => {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+export const optionalHttpUrlSchema = z
+  .string()
+  .trim()
+  .optional()
+  .refine((value) => !value || isValidHttpUrl(value), {
+    message: "L'URL doit commencer par http:// ou https://",
+  });
+
 // Title block
 export const emailTitleBlockSchema = z.object({
   type: z.literal(EmailBlockType.TITLE),
@@ -32,17 +55,38 @@ export const emailTextBlockSchema = z.object({
   content: z.string().trim().min(1, "Le contenu est obligatoire"),
 });
 
-// Image block (1 to 3 images)
-export const emailImageBlockSchema = z.object({
-  type: z.literal(EmailBlockType.IMAGE),
-  images: z.array(z.object({
+const emailImageItemSchema = z
+  .object({
     url: z.string().optional(),
     file: z.instanceof(File).optional(),
     aspectRatio: z.nativeEnum(ImageAspectRatio).default(ImageAspectRatio.AUTO),
     displaySize: z.nativeEnum(ImageDisplaySize).optional(),
     maxHeight: z.number().positive().optional(),
     caption: z.string().optional(),
-  })).min(1, "Au moins une image est requise").max(3, "Maximum 3 images par bloc"),
+    clickAction: z.nativeEnum(ImageClickAction).optional(),
+    linkUrl: optionalHttpUrlSchema,
+    showZoomHint: z.boolean().optional(),
+  })
+  .superRefine((image, ctx) => {
+    if (
+      image.clickAction === ImageClickAction.LINK &&
+      !image.linkUrl?.trim()
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["linkUrl"],
+        message: "Le lien de redirection est obligatoire",
+      });
+    }
+  });
+
+// Image block (1 to 3 images)
+export const emailImageBlockSchema = z.object({
+  type: z.literal(EmailBlockType.IMAGE),
+  images: z
+    .array(emailImageItemSchema)
+    .min(1, "Au moins une image est requise")
+    .max(3, "Maximum 3 images par bloc"),
 });
 
 // Discriminated union of email blocks

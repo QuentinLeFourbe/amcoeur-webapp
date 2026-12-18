@@ -236,6 +236,11 @@ export const toCampaignBlockSnapshots = (
             ? { maxHeight: img.maxHeight }
             : {}),
           ...(img.caption !== undefined ? { caption: img.caption } : {}),
+          ...(img.clickAction ? { clickAction: img.clickAction } : {}),
+          ...(img.linkUrl ? { linkUrl: img.linkUrl } : {}),
+          ...(typeof img.showZoomHint === "boolean"
+            ? { showZoomHint: img.showZoomHint }
+            : {}),
         })),
       };
     }

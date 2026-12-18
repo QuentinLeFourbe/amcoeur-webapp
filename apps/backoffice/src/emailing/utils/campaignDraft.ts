@@ -4,6 +4,7 @@ import {
   EmailBlockType,
   EmailCampaignDto,
   ImageAspectRatio,
+  ImageClickAction,
   ImageDisplaySize,
 } from "@amcoeur/types";
 
@@ -74,12 +75,18 @@ export const campaignSnapshotsToFormBlocks = (
                   : ImageDisplaySize.FULL),
               maxHeight: typeof img.maxHeight === "number" ? img.maxHeight : undefined,
               caption: img.caption ?? "",
+              clickAction: img.clickAction ?? ImageClickAction.NONE,
+              linkUrl: img.linkUrl ?? "",
+              showZoomHint: Boolean(img.showZoomHint),
             }))
           : [
               {
                 aspectRatio: ImageAspectRatio.AUTO,
                 displaySize: ImageDisplaySize.FULL,
                 caption: "",
+                clickAction: ImageClickAction.NONE,
+                linkUrl: "",
+                showZoomHint: false,
               },
             ];
       return {
@@ -132,6 +139,11 @@ export const serializeCampaignDraft = (
                 ? { maxHeight: img.maxHeight }
                 : {}),
               ...(img.caption !== undefined ? { caption: img.caption } : {}),
+              ...(img.clickAction ? { clickAction: img.clickAction } : {}),
+              ...(img.linkUrl?.trim() ? { linkUrl: img.linkUrl.trim() } : {}),
+              ...(typeof img.showZoomHint === "boolean"
+                ? { showZoomHint: img.showZoomHint }
+                : {}),
             };
           }),
         };
