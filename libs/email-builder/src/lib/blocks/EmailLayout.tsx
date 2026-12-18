@@ -105,11 +105,6 @@ export const EmailLayout = ({
                   </span>
                 </Link>
               </Column>
-              <Column align="right" style={headerRightColumn}>
-                <Link href="https://amcoeur.org/don" style={donatePill}>
-                  Faire un don
-                </Link>
-              </Column>
             </Row>
           </Section>
 
@@ -210,12 +205,7 @@ const header = {
 };
 
 const headerLeftColumn = {
-  padding: '16px 12px 16px 32px',
-  verticalAlign: 'middle' as const,
-};
-
-const headerRightColumn = {
-  padding: '16px 32px 16px 12px',
+  padding: '16px 32px',
   verticalAlign: 'middle' as const,
 };
 
@@ -259,18 +249,6 @@ const headerBrandSubtitle = {
 const logoImage = {
   display: 'block',
   margin: '0 auto',
-};
-
-const donatePill = {
-  display: 'inline-block',
-  padding: '8px 14px',
-  borderRadius: '999px',
-  backgroundColor: '#FFFFFF',
-  border: '1px solid #E11D48',
-  color: '#E11D48',
-  fontSize: '13px',
-  fontWeight: '600',
-  textDecoration: 'none',
 };
 
 const content = {

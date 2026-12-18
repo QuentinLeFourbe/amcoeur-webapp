@@ -136,6 +136,7 @@ describe("email-builder renderer", () => {
     expect(html).toContain("background-color:#FFFFFF");
     expect(html).not.toContain("background-color:#FAFAFA");
     expect(html).not.toContain("border:1px solid #F0F0F0");
+    expect(html).not.toContain("border-radius:999px");
     expect(html).toContain("font-size:12px;line-height:20px;color:#666666");
 
     const cidHtml = await renderEmailHtml(payload, "");
