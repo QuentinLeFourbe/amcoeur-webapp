@@ -75,8 +75,6 @@ export const LocalContactsCard = ({
       title="Base de Contacts Locale"
       description="Gérez votre base de données centrale et exportez-la vers OVH."
       icon={<Users2 size={24} color="#e11d48" />}
-      accentColor="amcoeurRose"
-      paddingLeft="3rem"
     >
       <div className={actionsListStyle}>
         <div className={actionItemStyle}>

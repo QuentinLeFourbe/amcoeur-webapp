@@ -71,6 +71,8 @@
       "searchPlaceholder": "Rechercher par email, prénom ou nom...",
       "resultsCount": "{{count}} abonné(s) affiché(s)",
       "empty": "Aucun abonné OVH ne correspond à ces critères.",
+      "loadError": "Impossible de charger les abonnés OVH pour le moment.",
+      "retry": "Réessayer",
       "selectAllAria": "Sélectionner tous les abonnés de cette page",
       "selectRowAria": "Sélectionner {{email}}",
       "filters": {

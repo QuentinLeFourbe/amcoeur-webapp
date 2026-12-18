@@ -7,27 +7,26 @@ type CardProps = {
   title?: string;
   description?: string;
   icon?: ReactNode;
-  accentColor?: string;
   paddingLeft?: string | number;
   className?: string;
 };
 
-const Card = ({ 
-  children, 
-  title, 
-  description, 
-  icon, 
-  accentColor, 
+const Card = ({
+  children,
+  title,
+  description,
+  icon,
   paddingLeft,
-  className 
+  className,
 }: CardProps) => {
   return (
-    <div className={cx(
-      cardBaseStyle, 
-      accentColor ? css({ borderLeft: "4px solid", borderLeftColor: accentColor }) : null,
-      paddingLeft ? css({ paddingLeft: `${paddingLeft}!` }) : null,
-      className
-    )}>
+    <div
+      className={cx(
+        cardBaseStyle,
+        paddingLeft ? css({ paddingLeft: `${paddingLeft}!` }) : null,
+        className,
+      )}
+    >
       {(title || icon || description) && (
         <div className={cardHeaderStyle}>
           {icon && <div className={iconWrapperStyle}>{icon}</div>}
