@@ -59,7 +59,6 @@ export const unsubscribeEmail = async (req: Request, res: Response) => {
       {
         $set: {
           unsubscribedAt: new Date(),
-          sentToAdmin: false,
         },
       },
       { upsert: true },

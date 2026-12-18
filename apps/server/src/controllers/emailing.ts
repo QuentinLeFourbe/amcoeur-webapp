@@ -447,7 +447,6 @@ export const removeSubscriber = async (req: Request, res: Response) => {
         {
           $set: {
             unsubscribedAt: new Date(),
-            sentToAdmin: false,
           },
         },
         { upsert: true },
@@ -601,7 +600,6 @@ export const bulkRemoveOvhSubscribers = async (req: Request, res: Response) => {
             {
               $set: {
                 unsubscribedAt: new Date(),
-                sentToAdmin: false,
               },
             },
             { upsert: true },
@@ -705,7 +703,6 @@ export const buildEnrichedUnsubscribes = (params: {
   unsubscribes: Array<{
     email: string;
     unsubscribedAt: Date | string;
-    sentToAdmin?: boolean;
   }>;
   ovhSubscribers: string[];
 }): { items: UnsubscribeItem[]; counts: UnsubscribesCounts } => {
@@ -729,7 +726,6 @@ export const buildEnrichedUnsubscribes = (params: {
     items.push({
       email,
       unsubscribedAt: dateObj.toISOString(),
-      sentToAdmin: Boolean(record.sentToAdmin),
       isPresentOnOvh,
     });
   }
@@ -837,7 +833,6 @@ export const addUnsubscribe = async (req: Request, res: Response) => {
           $setOnInsert: {
             email,
             unsubscribedAt: new Date(),
-            sentToAdmin: false,
           },
         },
         { upsert: true },

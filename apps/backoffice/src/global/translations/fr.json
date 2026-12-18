@@ -149,13 +149,8 @@
       "columns": {
         "email": "Email",
         "unsubscribedAt": "Date de désinscription",
-        "sentToAdmin": "Notification admin",
         "ovhStatus": "Présence OVH",
         "actions": "Actions"
-      },
-      "adminStatus": {
-        "sent": "Notifié",
-        "pending": "En attente"
       },
       "ovhStatus": {
         "present": "Présent sur OVH (RGPD)",

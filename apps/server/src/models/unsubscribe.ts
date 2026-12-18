@@ -15,11 +15,6 @@ const unsubscribeSchema = new mongoose.Schema<UnsubscribeType>({
     default: Date.now,
     required: true,
   },
-  sentToAdmin: {
-    type: Boolean,
-    default: false,
-    required: true,
-  },
 });
 
 const Unsubscribe = mongoose.model<UnsubscribeType>(
