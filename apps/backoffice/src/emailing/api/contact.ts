@@ -353,6 +353,9 @@ export const sendEmailCampaign = async (
             displaySize: img.displaySize,
             maxHeight: img.maxHeight,
             aspectRatio: img.aspectRatio,
+            clickAction: img.clickAction,
+            linkUrl: img.linkUrl,
+            showZoomHint: img.showZoomHint,
           })),
         };
       }

@@ -194,7 +194,10 @@ function CreateCampaign() {
               alt: img.caption || "",
               displaySize: img.displaySize,
               maxHeight: img.maxHeight,
-              caption: img.caption
+              caption: img.caption,
+              clickAction: img.clickAction,
+              linkUrl: img.linkUrl,
+              showZoomHint: img.showZoomHint,
             }))
           };
         }
@@ -317,6 +320,7 @@ function CreateCampaign() {
             register={register}
             setValue={setValue}
             blocks={campaign.blocks || []}
+            errors={errors}
           />
         </div>
 

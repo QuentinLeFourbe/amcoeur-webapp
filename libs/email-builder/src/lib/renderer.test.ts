@@ -100,4 +100,63 @@ describe("email-builder renderer", () => {
     // Full-width single image should not emit a height attribute or height:300
     expect(html).not.toContain('height="300"');
   });
+
+  it("renders clickable zoom posters with hint, custom links, and rejects unsafe URLs", async () => {
+    const html = await renderEmailHtml(
+      {
+        subject: "Liens et zoom",
+        blocks: [
+          {
+            type: "image",
+            layout: "single",
+            images: [
+              {
+                url: "https://cdn.example.com/poster-zoom.jpg",
+                displaySize: "full",
+                clickAction: "zoom",
+                showZoomHint: true,
+                alt: "Affiche Loto",
+              },
+            ],
+          },
+          {
+            type: "image",
+            layout: "duo",
+            images: [
+              {
+                url: "https://cdn.example.com/helloasso.jpg",
+                clickAction: "link",
+                linkUrl: "https://www.helloasso.com/associations/amcoeur",
+              },
+              {
+                url: "https://cdn.example.com/unsafe.jpg",
+                clickAction: "link",
+                linkUrl: "javascript:alert(1)",
+              },
+            ],
+          },
+          {
+            type: "image",
+            layout: "single",
+            images: [
+              {
+                url: "https://cdn.example.com/static.jpg",
+                clickAction: "none",
+                linkUrl: "https://should-not-render.example.com",
+              },
+            ],
+          },
+        ],
+      },
+      "https://api.amcoeur.org",
+    );
+
+    expect(html).toContain('href="https://cdn.example.com/poster-zoom.jpg"');
+    expect(html).toContain("Cliquer sur l&#x27;affiche pour l&#x27;agrandir / l&#x27;imprimer");
+    expect(html).toContain(
+      'href="https://www.helloasso.com/associations/amcoeur"',
+    );
+    expect(html).not.toContain("javascript:alert(1)");
+    expect(html).not.toContain("https://should-not-render.example.com");
+  });
 });

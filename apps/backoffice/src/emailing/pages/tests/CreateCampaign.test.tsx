@@ -1,6 +1,10 @@
 import "../../../i18n";
 
-import { EmailBlockType, ImageDisplaySize } from "@amcoeur/types";
+import {
+  EmailBlockType,
+  ImageClickAction,
+  ImageDisplaySize,
+} from "@amcoeur/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -266,5 +270,118 @@ describe("CreateCampaign", () => {
     expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:http://localhost/mock-2");
     expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:http://localhost/mock-3");
     expect(revokeObjectUrlSpy).not.toHaveBeenCalledWith("blob:http://localhost/mock-1");
+  });
+
+  it("renders thumbnail dropzone preview, handles drop, and removes image while revoking blob URL", () => {
+    renderComposer();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Images$/i }));
+    const promptButton = screen.getByRole("button", {
+      name: /Glisser-déposer une image ici/i,
+    });
+    const dropzoneContainer = promptButton.parentElement!;
+
+    const droppedFile = new File(["poster"], "poster.png", {
+      type: "image/png",
+    });
+    fireEvent.drop(dropzoneContainer, {
+      dataTransfer: { files: [droppedFile] },
+    });
+
+    const thumbnail = screen.getByAltText(/Aperçu de l'image 1/i);
+    expect(thumbnail.getAttribute("src")).toBe("blob:http://localhost/mock-1");
+
+    expect(
+      screen.getByRole("button", { name: /Remplacer/i }),
+    ).toBeDefined();
+    const removeButton = screen.getByRole("button", {
+      name: /Supprimer l'image/i,
+    });
+    fireEvent.click(removeButton);
+
+    expect(revokeObjectUrlSpy).toHaveBeenCalledWith(
+      "blob:http://localhost/mock-1",
+    );
+    expect(screen.queryByAltText(/Aperçu de l'image 1/i)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /Glisser-déposer une image ici/i }),
+    ).toBeDefined();
+  });
+
+  it("configures zoom click action with default hint and validates custom redirect URL", async () => {
+    const { container } = renderComposer();
+
+    fireEvent.change(
+      container.querySelector<HTMLInputElement>('input[name="subject"]')!,
+      { target: { value: "Loto Zoom" } },
+    );
+    fireEvent.change(
+      container.querySelector<HTMLInputElement>('input[name="blocks.0.content"]')!,
+      { target: { value: "Grand Loto" } },
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^Images$/i }));
+
+    // Switch click action to ZOOM and verify showZoomHint defaults to checked
+    fireEvent.click(
+      screen.getByRole("button", { name: /Aucune \(image statique\)/i }),
+    );
+    fireEvent.click(screen.getByText("Ouvrir en grand (zoom / impression)"));
+
+    const hintCheckbox = container.querySelector<HTMLInputElement>(
+      'input[name="blocks.1.images.0.showZoomHint"]',
+    );
+    expect(hintCheckbox).not.toBeNull();
+    expect(hintCheckbox!.checked).toBe(true);
+
+    // Switch to custom link mode and test invalid URL validation before fixing it
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Ouvrir en grand \(zoom \/ impression\)/i,
+      }),
+    );
+    fireEvent.click(screen.getByText("Lien personnalisé (https://...)"));
+
+    const linkUrlInput = container.querySelector<HTMLInputElement>(
+      'input[name="blocks.1.images.0.linkUrl"]',
+    );
+    expect(linkUrlInput).not.toBeNull();
+    fireEvent.change(linkUrlInput!, { target: { value: "not-a-valid-url" } });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Diffuser la campagne/i }),
+    );
+    const errorMessage = await screen.findByText(
+      /L'URL doit commencer par http:\/\/ ou https:\/\//i,
+    );
+    expect(errorMessage).toBeDefined();
+    expect(contactApi.sendEmailCampaign).not.toHaveBeenCalled();
+
+    fireEvent.change(linkUrlInput!, {
+      target: { value: "https://www.helloasso.com/associations/amcoeur" },
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Diffuser la campagne/i }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Diffuser à tous les abonnés/i }),
+    );
+
+    await waitFor(() => {
+      expect(contactApi.sendEmailCampaign).toHaveBeenCalledTimes(1);
+    });
+
+    const sentDto = vi.mocked(contactApi.sendEmailCampaign).mock.calls[0][0];
+    expect(sentDto.blocks[1]).toMatchObject({
+      type: EmailBlockType.IMAGE,
+      images: [
+        expect.objectContaining({
+          clickAction: ImageClickAction.LINK,
+          linkUrl: "https://www.helloasso.com/associations/amcoeur",
+          showZoomHint: false,
+        }),
+      ],
+    });
   });
 });
