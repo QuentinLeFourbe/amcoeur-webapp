@@ -224,4 +224,21 @@ describe("email-builder renderer", () => {
       'data-skip-in-text="true">Bulletin mensuel',
     );
   });
+
+  it("keeps Roboto as the global default font while loading Playfair Display for headings only", async () => {
+    const html = await renderEmailHtml(
+      {
+        subject: "Typographie",
+        blocks: [{ type: "title", content: "Titre en Playfair" }],
+      },
+      "https://api.amcoeur.org",
+    );
+
+    expect(html).toContain("font-family: 'Playfair Display';");
+    expect(html).not.toMatch(/\*\s*\{\s*font-family:\s*'Playfair Display'/i);
+    expect(html).toMatch(/\*\s*\{\s*font-family:\s*'Roboto',\s*sans-serif;/i);
+    expect(html).toMatch(
+      /style="[^"]*font-family:&#x27;Playfair Display&#x27;, Georgia, &#x27;Times New Roman&#x27;, serif[^"]*"[^>]*>Titre en Playfair|style="[^"]*font-family:'Playfair Display', Georgia, 'Times New Roman', serif[^"]*"[^>]*>Titre en Playfair/,
+    );
+  });
 });

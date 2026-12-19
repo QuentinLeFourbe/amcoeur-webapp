@@ -38,6 +38,18 @@ interface EmailLayoutProps {
 const DEFAULT_FACEBOOK_URL =
   'https://www.facebook.com/amcoeur.protection.animaux';
 
+// Loaded via raw @font-face instead of React Email's <Font> because <Font> emits
+// `* { font-family: ... }`, which would override Roboto on elements without inline fontFamily.
+const PLAYFAIR_DISPLAY_FONT_FACE = `
+  @font-face {
+    font-family: 'Playfair Display';
+    font-style: normal;
+    font-weight: 700;
+    mso-font-alt: 'serif';
+    src: url(https://fonts.gstatic.com/s/playfairdisplay/v25/nuFvD7K83OMqlujE4aXxsDsPxZzkISDM.woff2) format('woff2');
+  }
+`;
+
 /**
  * The master layout component for all Amcoeur emails.
  * Handles brand consistency, responsive containers, headers, and footers.
@@ -72,16 +84,7 @@ export const EmailLayout = ({
           fontWeight={400}
           fontStyle="normal"
         />
-        <Font
-          fontFamily="Playfair Display"
-          fallbackFontFamily="serif"
-          webFont={{
-            url: 'https://fonts.gstatic.com/s/playfairdisplay/v25/nuFvD7K83OMqlujE4aXxsDsPxZzkISDM.woff2',
-            format: 'woff2',
-          }}
-          fontWeight={700}
-          fontStyle="normal"
-        />
+        <style>{PLAYFAIR_DISPLAY_FONT_FACE}</style>
       </Head>
       {previewText ? <Preview>{previewText}</Preview> : null}
       <Body style={main}>
