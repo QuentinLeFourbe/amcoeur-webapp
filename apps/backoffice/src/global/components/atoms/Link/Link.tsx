@@ -59,11 +59,6 @@ const linkBaseStyle = css({
   transition: "all 0.2s ease-in-out",
   fontWeight: "bold",
   fontFamily: "body",
-
-  "&.link-active": {
-    pointerEvents: "none",
-    cursor: "default",
-  },
 });
 
 const flexRowStyle = css({
@@ -101,6 +96,8 @@ const primaryLink = css({
     color: "gray.700",
   },
   "&.link-active": {
+    pointerEvents: "none",
+    cursor: "default",
     color: "rose.500",
     borderColor: "rose.500",
     borderStyle: "solid",
@@ -115,6 +112,8 @@ const secondaryLink = css({
     color: "rose.400",
   },
   "&.link-active": {
+    pointerEvents: "none",
+    cursor: "default",
     color: "rose.500",
     borderColor: "rose.500",
     borderStyle: "solid",
@@ -154,6 +153,13 @@ const sidebarLink = css({
     fontWeight: "600",
     "& svg": {
       color: "white",
+    },
+    "&:hover": {
+      backgroundColor: "amcoeurRose",
+      color: "white",
+      "& svg": {
+        color: "white",
+      },
     },
   },
 });
